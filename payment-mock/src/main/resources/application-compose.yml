@@ -1,0 +1,11 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://postgres:5432/cinema
+cinema:
+  internal-token: ${CINEMA_INTERNAL_TOKEN}
+paymock:
+  public-base-url: ${PAYMOCK_PUBLIC_BASE_URL:http://localhost:18084}
+  simulate-enabled: ${PAYMOCK_SIMULATE_ENABLED:true}
+  admin:
+    user: admin
+    password: admin12345

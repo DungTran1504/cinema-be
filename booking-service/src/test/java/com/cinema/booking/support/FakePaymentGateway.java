@@ -1,0 +1,129 @@
+package com.cinema.booking.support;
+
+import com.cinema.booking.payment.CreatedPayment;
+import com.cinema.booking.payment.GatewayPayment;
+import com.cinema.booking.payment.PaymentGateway;
+import com.cinema.booking.payment.PaymentRequest;
+import com.cinema.common.web.ApiException;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.springframework.http.HttpStatus;
+
+public class FakePaymentGateway implements PaymentGateway {
+
+    private final AtomicInteger createCalls = new AtomicInteger();
+    private final Map<String, String> statuses = new ConcurrentHashMap<>();
+    private final Map<String, Long> amounts = new ConcurrentHashMap<>();
+    private final List<String> refunds = new CopyOnWriteArrayList<>();
+    private final List<PaymentRequest> requests = new CopyOnWriteArrayList<>();
+    private volatile boolean failNext;
+    private volatile boolean failRefundOnce;
+    private volatile boolean loseRefundResponseOnce;
+    private volatile java.util.concurrent.CountDownLatch createEntered;
+    private volatile java.util.concurrent.CountDownLatch createRelease;
+
+    public void reset() {
+        createCalls.set(0);
+        statuses.clear();
+        amounts.clear();
+        refunds.clear();
+        requests.clear();
+        failNext = false;
+        failRefundOnce = false;
+        loseRefundResponseOnce = false;
+        createEntered = null;
+        createRelease = null;
+    }
+
+    /** Lần tạo thanh toán kế tiếp báo {@code entered} rồi chờ {@code release}. */
+    public void blockNextCreate(java.util.concurrent.CountDownLatch entered, java.util.concurrent.CountDownLatch release) {
+        createRelease = release;
+        createEntered = entered;
+    }
+
+    /** Cổng hoàn tiền xong nhưng phản hồi bị mất (timeout). */
+    public void loseRefundResponseOnce() {
+        loseRefundResponseOnce = true;
+    }
+
+    public void setPayment(String paymentId, String status, long amount) {
+        statuses.put(paymentId, status);
+        amounts.put(paymentId, amount);
+    }
+
+    public void failNext() {
+        failNext = true;
+    }
+
+    public void failRefundOnce() {
+        failRefundOnce = true;
+    }
+
+    public void setStatus(String paymentId, String status) {
+        statuses.put(paymentId, status);
+    }
+
+    public int createCalls() {
+        return createCalls.get();
+    }
+
+    public List<String> refunds() {
+        return refunds;
+    }
+
+    public List<PaymentRequest> requests() {
+        return requests;
+    }
+
+    @Override
+    public CreatedPayment create(PaymentRequest r) {
+        if (failNext) {
+            failNext = false;
+            throw new ApiException(HttpStatus.BAD_GATEWAY, "PAYMENT_GATEWAY_UNAVAILABLE", "Cổng thanh toán không phản hồi");
+        }
+        var entered = createEntered;
+        if (entered != null) {
+            createEntered = null;
+            entered.countDown();
+            try {
+                createRelease.await(10, java.util.concurrent.TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+        createCalls.incrementAndGet();
+        requests.add(r);
+        String id = "P" + UUID.randomUUID().toString().replace("-", "").substring(0, 16);
+        statuses.put(id, "PENDING");
+        amounts.put(id, r.amount());
+        return new CreatedPayment(id, "http://pay.test/pay/" + id);
+    }
+
+    @Override
+    public GatewayPayment get(String merchantCode, String secret, String paymentId) {
+        return new GatewayPayment(paymentId, statuses.getOrDefault(paymentId, "PENDING"), amounts.getOrDefault(paymentId, 0L));
+    }
+
+    @Override
+    public void refund(String merchantCode, String secret, String paymentId) {
+        if (failRefundOnce) {
+            failRefundOnce = false;
+            throw new ApiException(HttpStatus.BAD_GATEWAY, "PAYMENT_GATEWAY_UNAVAILABLE", "Cổng thanh toán không phản hồi");
+        }
+        if ("REFUNDED".equals(statuses.get(paymentId))) {
+            // giống cổng thật: hoàn lần hai bị từ chối
+            throw new ApiException(HttpStatus.BAD_GATEWAY, "PAYMENT_GATEWAY_UNAVAILABLE", "Giao dịch đã hoàn");
+        }
+        if (loseRefundResponseOnce) {
+            loseRefundResponseOnce = false;
+            statuses.put(paymentId, "REFUNDED");
+            throw new ApiException(HttpStatus.BAD_GATEWAY, "PAYMENT_GATEWAY_UNAVAILABLE", "Hết thời gian chờ");
+        }
+        refunds.add(paymentId);
+        statuses.put(paymentId, "REFUNDED");
+    }
+}

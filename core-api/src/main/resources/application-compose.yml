@@ -1,0 +1,16 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://postgres:5432/cinema
+cinema:
+  internal-token: ${CINEMA_INTERNAL_TOKEN}
+  jwt:
+    private-key-location: file:/config/dev-jwt/private.pem
+    public-key-location: file:/config/dev-jwt/public.pem
+  booking:
+    base-url: http://booking-service:8080
+  paymock:
+    base-url: http://payment-mock:8080
+  bootstrap:
+    platform-admin:
+      email: admin@cinema.local
+      password: admin12345

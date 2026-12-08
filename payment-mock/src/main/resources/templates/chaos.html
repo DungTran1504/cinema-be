@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nút vặn sự cố</title>
+  <style>
+    :root { --bg: #0d1117; --panel: #161b22; --text: #e6edf3; --muted: #8b949e; --warn: #d29922; --line: #30363d; }
+    body { margin: 0; padding: 16px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--bg); color: var(--text); }
+    .warn { border: 1px solid var(--warn); color: var(--warn); padding: 8px 12px; border-radius: 6px; margin-bottom: 16px; }
+    form { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px; display: grid; gap: 10px; max-width: 520px; }
+    label { display: flex; justify-content: space-between; gap: 12px; } input[type=number] { width: 120px; }
+    table { border-collapse: collapse; margin-top: 20px; width: 100%; font-size: 13px; } th, td { border-bottom: 1px solid var(--line); padding: 6px; text-align: left; }
+    th { color: var(--muted); } .wrap { overflow-x: auto; }
+  </style>
+</head>
+<body>
+<h1>Nút vặn sự cố — cổng thanh toán thử nghiệm</h1>
+<div class="warn" th:if="${chaos.active()}">Đang bật sự cố: webhook sẽ không như bình thường.</div>
+<form method="post" th:action="@{/admin/chaos}">
+  <label>Trễ webhook (ms) <input type="number" name="webhookDelayMs" min="0" th:value="${chaos.webhookDelayMs}"></label>
+  <label>Tỉ lệ thất bại (%) <input type="number" name="failureRatePct" min="0" max="100" th:value="${chaos.failureRatePct}"></label>
+  <label>Gửi trùng thêm (lần) <input type="number" name="duplicateCount" min="0" max="10" th:value="${chaos.duplicateCount}"></label>
+  <label>Mất webhook <input type="checkbox" name="dropWebhook" value="true" th:checked="${chaos.dropWebhook}"></label>
+  <label>Gửi sai thứ tự <input type="checkbox" name="outOfOrder" value="true" th:checked="${chaos.outOfOrder}"></label>
+  <label>Sai chữ ký <input type="checkbox" name="badSignature" value="true" th:checked="${chaos.badSignature}"></label>
+  <button type="submit">Áp dụng</button>
+</form>
+<div class="wrap">
+<table>
+  <thead><tr><th>Giao dịch</th><th>Sự kiện</th><th>Trạng thái giao</th><th>Lần thử</th><th>Lần tới</th><th>Lỗi</th><th>Giao dịch</th></tr></thead>
+  <tbody>
+  <tr th:each="d : ${deliveries}">
+    <td th:text="${d.payment_id}"></td><td th:text="${d.event_id}"></td><td th:text="${d.status}"></td><td th:text="${d.attempt}"></td>
+    <td th:text="${d.next_attempt_at}"></td><td th:text="${d.last_error}"></td><td th:text="${d.payment_status}"></td>
+  </tr>
+  </tbody>
+</table>
+</div>
+</body>
+</html>

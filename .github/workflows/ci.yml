@@ -1,0 +1,130 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+  actions: read
+
+# PR: bản mới huỷ bản cũ. Push: mỗi lần một nhóm riêng (không xếp hàng chung) — runner Mac tắt máy
+# không chặn push sau; thứ tự deploy giữ bằng concurrency của job deploy + deploy.sh bỏ qua bản cũ hơn.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      services: ${{ steps.detect.outputs.services }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: detect
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          BRANCH: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # So với lần CI thành công gần nhất (không phải github.event.before) để push dồn không bỏ sót service.
+          BASE=$(bash scripts/ci/base-sha.sh)
+          # Chưa có lần thành công / BASE không có trong lịch sử ⇒ build cả 4.
+          if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            services='["core-api","booking-service","realtime-gateway","payment-mock"]'
+          else
+            services=$(git diff --name-only "$BASE" "$GITHUB_SHA" | bash scripts/ci/changed-modules.sh)
+          fi
+          echo "services=$services" >> "$GITHUB_OUTPUT"
+          echo "Service cần build: $services"
+
+  lint:
+    needs: changes
+    if: needs.changes.outputs.services != '[]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - run: ./mvnw -B -q checkstyle:check
+
+  test:
+    needs: [changes, lint]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service: ${{ fromJSON(needs.changes.outputs.services) }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - run: ./mvnw -B -q -pl ${{ matrix.service }} -am verify
+
+  image:
+    needs: [changes, test]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        service: ${{ fromJSON(needs.changes.outputs.services) }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Build và đẩy image đa kiến trúc lên GHCR
+        env:
+          SERVICE: ${{ matrix.service }}
+          REGISTRY_USER: ${{ github.actor }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          OWNER=${GITHUB_REPOSITORY_OWNER,,}
+          TAG=${GITHUB_SHA::12}
+          ./mvnw -B -q -pl "$SERVICE" -am -DskipTests package jib:build \
+            -Djib.to.image="ghcr.io/$OWNER/cinema-$SERVICE:$TAG" \
+            -Djib.from.platforms=linux/amd64,linux/arm64 \
+            -Djib.to.auth.username="$REGISTRY_USER" \
+            -Djib.to.auth.password="$REGISTRY_TOKEN"
+
+  # Chỉ bước này chạy trên runner tự host cạnh cụm (runner tự kết nối ra GitHub, cụm không mở cổng vào).
+  # Môi trường lấy từ biến repo DEPLOY_ENVS (mặc định ["k3d"]); runner mỗi môi trường mang nhãn cinema-<env>.
+  deploy:
+    needs: [changes, image]
+    runs-on: [self-hosted, "cinema-${{ matrix.env }}"]
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        env: ${{ fromJSON(vars.DEPLOY_ENVS || '["k3d"]') }}
+        service: ${{ fromJSON(needs.changes.outputs.services) }}
+    concurrency:
+      group: deploy-${{ matrix.env }}-${{ matrix.service }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: helm upgrade
+        env:
+          SERVICE: ${{ matrix.service }}
+          DEPLOY_ENV: ${{ matrix.env }}
+          IMAGE_REGISTRY: ghcr.io/${{ github.repository_owner }}
+          # Runner GCP dùng kubeconfig của k3s trên node-1 (context "default").
+          KUBE_CONTEXT: ${{ matrix.env == 'gcp' && 'default' || '' }}
+        run: deploy/deploy.sh "$SERVICE" "${GITHUB_SHA::12}" "$DEPLOY_ENV"

@@ -1,0 +1,56 @@
+package com.cinema.booking.tenant;
+
+import com.cinema.common.tenant.TenantStatus;
+import com.cinema.common.web.ApiException;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+/** Bảng tenant_ref không bật RLS: tra theo slug/merchant trước khi biết rạp. */
+@Repository
+public class TenantRefRepository {
+
+    private final JdbcClient jdbc;
+
+    public TenantRefRepository(JdbcClient jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    public void upsert(TenantSyncPayload p) {
+        jdbc.sql("""
+                insert into tenant_ref (id, slug, name, status, hold_minutes, max_seats_per_hold, merchant_code, merchant_secret)
+                values (?, ?, ?, ?, ?, ?, ?, ?)
+                on conflict (id) do update set slug = excluded.slug, name = excluded.name, status = excluded.status,
+                    hold_minutes = excluded.hold_minutes, max_seats_per_hold = excluded.max_seats_per_hold,
+                    merchant_code = excluded.merchant_code, merchant_secret = excluded.merchant_secret""")
+                .params(p.id(), p.slug(), p.name(), p.status().name(), p.holdMinutes(), p.maxSeatsPerHold(), p.merchantCode(),
+                        p.merchantSecret())
+                .update();
+    }
+
+    public TenantRef get(UUID id) {
+        return find("id = ?", id).orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "TENANT_NOT_FOUND", "Không tìm thấy rạp"));
+    }
+
+    public Optional<TenantRef> bySlug(String slug) {
+        return find("slug = ?", slug);
+    }
+
+    public Optional<TenantRef> byMerchantCode(String code) {
+        return find("merchant_code = ?", code);
+    }
+
+    private Optional<TenantRef> find(String where, Object param) {
+        return jdbc.sql("select * from tenant_ref where " + where).param(param).query(TenantRefRepository::map).optional();
+    }
+
+    private static TenantRef map(ResultSet rs, int i) throws SQLException {
+        return new TenantRef(rs.getObject("id", UUID.class), rs.getString("slug"), rs.getString("name"),
+                TenantStatus.valueOf(rs.getString("status")), rs.getInt("hold_minutes"), rs.getInt("max_seats_per_hold"),
+                rs.getString("merchant_code"), rs.getString("merchant_secret"));
+    }
+}

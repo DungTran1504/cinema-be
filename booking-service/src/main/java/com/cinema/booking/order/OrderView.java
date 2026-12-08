@@ -1,0 +1,20 @@
+package com.cinema.booking.order;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+public record OrderView(UUID id, String code, String status, String channel, UUID cinemaId, long amount, String paymentMethod,
+                        String paymentId, String payUrl, Instant paymentExpiresAt, Instant createdAt, Instant paidAt,
+                        String customerName, String phone, String email, ShowtimeInfo showtime, List<OrderSeat> seats,
+                        List<TicketView> tickets, String qr) {
+
+    public record ShowtimeInfo(UUID id, String movieTitle, String cinemaName, String roomName, Instant startsAt) {
+    }
+
+    public record OrderSeat(UUID seatId, String label, long price) {
+    }
+
+    public record TicketView(UUID id, String seatLabel, String status, String qr) {
+    }
+}

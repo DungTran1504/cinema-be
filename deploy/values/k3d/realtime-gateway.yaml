@@ -1,0 +1,7 @@
+hpa:
+  enabled: true
+  min: 2
+  max: 4
+  cpuPercent: 70
+ingress:
+  hosts: [admin.cinema.localhost, "*.cinema.localhost"]

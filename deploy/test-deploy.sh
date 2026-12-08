@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Test deploy.sh với helm giả: chọn đúng cờ quay về theo bản Helm, ghim context, đúng image.
+set -u
+D=$(cd "$(dirname "$0")" && pwd)
+TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
+cat > "$TMP/helm" <<'STUB'
+#!/bin/bash
+if [ "$1" = version ]; then echo "$FAKE_HELM_VERSION+gabc"; exit 0; fi
+if [ "$1" = upgrade ] && [ "$2" = --help ]; then printf 'Flags:\n      --atomic\n      --rollback-on-failure\n'; exit 0; fi
+if [ "$1" = get ] && [ "$2" = values ]; then [ -n "${FAKE_CUR:-}" ] && printf '{"image":{"tag":"%s"}}\n' "$FAKE_CUR" || echo null; exit 0; fi
+echo "$@" > "$ARGS_FILE"
+STUB
+chmod +x "$TMP/helm"
+fail=0
+run() { PATH="$TMP:$PATH" FAKE_HELM_VERSION=$1 ARGS_FILE="$TMP/args" IMAGE_REGISTRY=$2 bash "$D/deploy.sh" booking-service abc123 k3d >/dev/null 2>&1; cat "$TMP/args"; }
+check() { if eval "$2"; then echo "OK   $1"; else echo "SAI  $1"; fail=1; fi; }
+A4=$(run v4.3.3 ghcr.io/Owner); A3=$(run v3.12.3 "")
+check "Helm 4 ⇒ --rollback-on-failure (không --atomic)" 'grep -q -- "--rollback-on-failure" <<< "$A4" && ! grep -q -- "--atomic" <<< "$A4"'
+check "Helm 3 ⇒ --atomic" 'grep -q -- "--atomic" <<< "$A3" && ! grep -q -- "--rollback-on-failure" <<< "$A3"'
+check "ghim --kube-context k3d-cinema" 'grep -q -- "--kube-context k3d-cinema" <<< "$A4"'
+check "image từ GHCR, owner viết thường" 'grep -q "image.repository=ghcr.io/owner/cinema-booking-service" <<< "$A4"'
+check "đường dev dùng image local" 'grep -q "image.repository=cinema/booking-service" <<< "$A3"'
+# CI chạy song song: lần chạy cũ không được ghi đè bản mới hơn đang chạy.
+G="$TMP/repo"; mkdir -p "$G/deploy"; cp "$D/deploy.sh" "$G/deploy/"
+git -C "$G" init -q && git -C "$G" -c user.email=t@t -c user.name=t commit -q --allow-empty -m c1
+c1=$(git -C "$G" rev-parse --short=12 HEAD)
+git -C "$G" -c user.email=t@t -c user.name=t commit -q --allow-empty -m c2
+c2=$(git -C "$G" rev-parse --short=12 HEAD)
+rung() { rm -f "$TMP/args"; PATH="$TMP:$PATH" FAKE_HELM_VERSION=v4.3.3 ARGS_FILE="$TMP/args" FAKE_CUR=$2 bash "$G/deploy/deploy.sh" core-api "$1" k3d >/dev/null 2>&1; [ -f "$TMP/args" ] && echo upgrade || echo skip; }
+check "bản đang chạy mới hơn ⇒ bỏ qua" '[ "$(rung "$c1" "$c2")" = skip ]'
+check "bản mới hơn bản đang chạy ⇒ deploy" '[ "$(rung "$c2" "$c1")" = upgrade ]'
+check "deploy lại đúng bản đang chạy ⇒ deploy" '[ "$(rung "$c2" "$c2")" = upgrade ]'
+check "tag không phải commit (dev) ⇒ deploy" '[ "$(rung dev "$c2")" = upgrade ]'
+check "chưa có release ⇒ deploy" '[ "$(rung "$c1" "")" = upgrade ]'
+exit $fail

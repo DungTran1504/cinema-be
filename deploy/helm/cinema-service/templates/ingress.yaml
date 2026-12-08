@@ -1,0 +1,26 @@
+{{- if and .Values.ingress.hosts .Values.ingress.paths }}
+# /internal và /actuator không bao giờ đi qua ingress: chỉ khai đúng các path công khai của service.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "cinema-service.name" . }}
+  labels:
+    {{- include "cinema-service.labels" . | nindent 4 }}
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+  rules:
+    {{- range $host := .Values.ingress.hosts }}
+    - host: {{ $host | quote }}
+      http:
+        paths:
+          {{- range $path := $.Values.ingress.paths }}
+          - path: {{ $path }}
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "cinema-service.name" $ }}
+                port:
+                  name: http
+          {{- end }}
+    {{- end }}
+{{- end }}

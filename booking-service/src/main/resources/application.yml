@@ -1,0 +1,44 @@
+spring:
+  application:
+    name: booking-service
+  threads:
+    virtual:
+      enabled: true
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+  datasource:
+    username: booking_app
+    password: booking
+  flyway:
+    user: cinema_owner
+    password: owner
+    schemas: booking
+    default-schema: booking
+    create-schemas: false
+server:
+  port: 8080
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      group:
+        readiness:
+          # Không gồm Redis: mất Redis không được rút pod khỏi Service.
+          include: readinessState,db
+          show-components: always
+
+logging:
+  structured:
+    format:
+      console: logstash
+
+spring.security.oauth2.resourceserver.jwt.public-key-location: ${cinema.jwt.public-key-location}
+spring.data.redis.timeout: 500ms
+spring.data.redis.connect-timeout: 500ms

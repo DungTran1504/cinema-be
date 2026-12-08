@@ -1,0 +1,9 @@
+replicas: 1
+ingress:
+  hosts: [admin.cinema.localhost, "*.cinema.localhost"]
+config:
+  management:
+    endpoints:
+      web:
+        exposure:
+          include: health,info,prometheus,mappings

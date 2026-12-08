@@ -1,0 +1,25 @@
+name: realtime-gateway
+envFromSecrets:
+  - {name: CINEMA_INTERNAL_TOKEN, secret: cinema-internal, key: CINEMA_INTERNAL_TOKEN}
+ingress:
+  paths: [/ws]
+config:
+  management:
+    metrics:
+      distribution:
+        # Histogram cho p50/p95/p99 trên Grafana (spec §14).
+        percentiles-histogram:
+          "[http.server.requests]": true
+  spring:
+    data:
+      redis:
+        sentinel:
+          master: cinema
+          nodes:
+            - redis-sentinel-0.redis-sentinel.cinema.svc.cluster.local:26379
+            - redis-sentinel-1.redis-sentinel.cinema.svc.cluster.local:26379
+            - redis-sentinel-2.redis-sentinel.cinema.svc.cluster.local:26379
+  cinema:
+    internal-token: ${CINEMA_INTERNAL_TOKEN}
+    booking:
+      base-url: http://booking-service:8080

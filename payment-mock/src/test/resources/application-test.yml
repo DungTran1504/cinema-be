@@ -1,0 +1,10 @@
+cinema:
+  internal-token: test-internal-token
+paymock:
+  public-base-url: http://localhost:18084
+  simulate-enabled: true
+  dispatcher:
+    enabled: false
+  admin:
+    user: admin
+    password: admin-test

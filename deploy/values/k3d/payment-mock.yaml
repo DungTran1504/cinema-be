@@ -1,0 +1,7 @@
+replicas: 1
+ingress:
+  hosts: [pay.cinema.localhost]
+config:
+  paymock:
+    public-base-url: http://pay.cinema.localhost:8088
+    simulate-enabled: true

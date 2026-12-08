@@ -1,0 +1,8 @@
+hpa:
+  enabled: true
+  min: 3
+  max: 4
+  cpuPercent: 70
+tolerationSeconds: 30
+ingress:
+  hosts: [admin.DOMAIN, "*.DOMAIN"]

@@ -1,0 +1,11 @@
+server:
+  port: 18083
+spring:
+  data:
+    redis:
+      host: localhost
+      port: 16379
+cinema:
+  internal-token: dev-internal-token
+  booking:
+    base-url: http://localhost:18082

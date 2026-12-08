@@ -1,0 +1,72 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: cinema
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "15432:5432"
+    volumes:
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d cinema"]
+      interval: 3s
+      retries: 20
+
+  redis:
+    image: redis:8-alpine
+    command: redis-server --save "" --appendonly no
+    ports:
+      - "16379:6379"
+
+  core-api:
+    image: cinema/core-api:dev
+    profiles: [apps]
+    environment: &app-env
+      SPRING_PROFILES_ACTIVE: compose
+      CINEMA_INTERNAL_TOKEN: dev-internal-token
+    ports:
+      - "18081:8080"
+    volumes:
+      - ./config/dev-jwt:/config/dev-jwt:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  booking-service:
+    image: cinema/booking-service:dev
+    profiles: [apps]
+    environment: *app-env
+    ports:
+      - "18082:8080"
+    volumes:
+      - ./config/dev-jwt:/config/dev-jwt:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
+  realtime-gateway:
+    image: cinema/realtime-gateway:dev
+    profiles: [apps]
+    environment: *app-env
+    ports:
+      - "18083:8080"
+    depends_on:
+      redis:
+        condition: service_started
+
+  payment-mock:
+    image: cinema/payment-mock:dev
+    profiles: [apps]
+    environment:
+      SPRING_PROFILES_ACTIVE: compose
+      CINEMA_INTERNAL_TOKEN: dev-internal-token
+      PAYMOCK_SIMULATE_ENABLED: "true"
+      PAYMOCK_PUBLIC_BASE_URL: http://localhost:18084
+    ports:
+      - "18084:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy

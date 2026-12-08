@@ -1,0 +1,36 @@
+name: core-api
+envFromSecrets:
+  - {name: SPRING_DATASOURCE_PASSWORD, secret: pg-core-app, key: password}
+  - {name: SPRING_FLYWAY_PASSWORD, secret: pg-owner, key: password}
+  - {name: CINEMA_INTERNAL_TOKEN, secret: cinema-internal, key: CINEMA_INTERNAL_TOKEN}
+  - {name: CINEMA_BOOTSTRAP_PLATFORM_ADMIN_EMAIL, secret: core-bootstrap, key: CINEMA_BOOTSTRAP_PLATFORM_ADMIN_EMAIL}
+  - {name: CINEMA_BOOTSTRAP_PLATFORM_ADMIN_PASSWORD, secret: core-bootstrap, key: CINEMA_BOOTSTRAP_PLATFORM_ADMIN_PASSWORD}
+jwt:
+  enabled: true
+  keys: [private.pem, public.pem]
+ingress:
+  paths: [/api/v1/core]
+config:
+  management:
+    metrics:
+      distribution:
+        # Histogram cho p50/p95/p99 trên Grafana (spec §14).
+        percentiles-histogram:
+          "[http.server.requests]": true
+  spring:
+    datasource:
+      url: jdbc:postgresql://cinema-pg-rw:5432/cinema?connectTimeout=5&socketTimeout=30&tcpKeepAlive=true
+  cinema:
+    # Khóa có dấu gạch phải nạp qua placeholder (env CINEMA_INTERNAL_TOKEN tự bind thành cinema.internal.token).
+    internal-token: ${CINEMA_INTERNAL_TOKEN}
+    jwt:
+      private-key-location: file:/config/jwt/private.pem
+      public-key-location: file:/config/jwt/public.pem
+    booking:
+      base-url: http://booking-service:8080
+    paymock:
+      base-url: http://payment-mock:8080
+    bootstrap:
+      platform-admin:
+        email: ${CINEMA_BOOTSTRAP_PLATFORM_ADMIN_EMAIL}
+        password: ${CINEMA_BOOTSTRAP_PLATFORM_ADMIN_PASSWORD}

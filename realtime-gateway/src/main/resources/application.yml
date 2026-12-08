@@ -1,0 +1,34 @@
+spring:
+  application:
+    name: realtime-gateway
+  threads:
+    virtual:
+      enabled: true
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+
+server:
+  port: 8080
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      group:
+        readiness:
+          # Không gồm Redis: mất Redis không được rút pod khỏi Service.
+          include: readinessState
+          show-components: always
+
+logging:
+  structured:
+    format:
+      console: logstash
+spring.data.redis.timeout: 500ms
+spring.data.redis.connect-timeout: 500ms

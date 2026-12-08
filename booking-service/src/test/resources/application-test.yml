@@ -1,0 +1,23 @@
+cinema:
+  internal-token: test-internal-token
+  jwt:
+    public-key-location: file:../config/dev-jwt/public.pem
+  paymock:
+    base-url: http://localhost:1
+  booking:
+    public-base-url: http://localhost:18082
+    allowed-return-url-prefixes:
+      - http://localhost:4200/
+      - http://{slug}.localhost:4200/
+      - cinemaapp://
+  ratelimit:
+    exempt-cidrs: 127.0.0.1/32,::1/128
+  redis:
+    cool-down-ms: 1000
+  ticket:
+    qr-secret: test-qr-secret
+  jobs:
+    enabled: false
+    datasource:
+      username: booking_jobs
+      password: jobs

@@ -1,0 +1,18 @@
+package com.cinema.core;
+
+import com.cinema.testsupport.CinemaContainers;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.ActiveProfiles;
+import com.cinema.core.support.CoreTestConfig;
+
+@SpringBootTest
+@ActiveProfiles("test")
+@Import({CinemaContainers.class, CoreTestConfig.class})
+class ContextLoadsTest {
+
+    @Test
+    void contextLoads() {
+    }
+}

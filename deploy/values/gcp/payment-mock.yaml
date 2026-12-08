@@ -1,0 +1,9 @@
+replicas: 2
+tolerationSeconds: 30
+ingress:
+  hosts: [pay.DOMAIN]
+config:
+  paymock:
+    public-base-url: https://pay.DOMAIN
+    # CHẾ ĐỘ THÍ NGHIỆM: k6 thanh toán không cần trình duyệt (spec §10). TẮT KHI BÁN.
+    simulate-enabled: true

@@ -1,0 +1,6 @@
+cinema:
+  internal-token: test-internal-token
+  booking:
+    base-url: http://localhost:1
+realtime:
+  ping-interval: 1h

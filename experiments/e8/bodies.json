@@ -1,0 +1,22 @@
+{
+  "POST /api/v1/booking/holds": {"showtimeId": "{showtimeId}", "seatIds": ["{seatId}"]},
+  "POST /api/v1/booking/holds/{holdId}/seats": {"seatIds": ["{seatId}"]},
+  "POST /api/v1/booking/orders": {"holdId": "{holdId}", "customerName": "Kẻ lạ", "phone": "0900000000", "email": "x@example.com", "returnUrl": "http://{slug}.cinema.localhost:8088/"},
+  "POST /api/v1/booking/counter/orders": {"holdId": "{holdId}", "paymentMethod": "CASH"},
+  "POST /api/v1/booking/checkin": {"qr": "{qr}", "showtimeId": "{showtimeId}"},
+  "POST /api/v1/booking/tickets/lookup": {"code": "{orderCode}", "phone": "0901234567"},
+  "POST /api/v1/core/admin/cinemas/{cinemaId}/rooms": {"name": "Phòng lạ", "layout": {"rows": 1, "cols": 1, "rowLabels": ["A"], "seats": [{"row": 0, "col": 0, "span": 1, "type": "NORMAL", "label": "A1", "broken": false}]}},
+  "POST /api/v1/core/admin/showtimes": {"roomId": "{roomId}", "movieId": "{movieId}", "startsAt": "{date}T22:30:00+07:00", "format": "2D", "language": "SUB"},
+  "POST /api/v1/core/admin/showtimes/copy": {"cinemaId": "{cinemaId}", "from": "{date}", "to": "{date}"},
+  "POST /api/v1/core/admin/showtimes/open": {"ids": ["{showtimeId}"]},
+  "POST /api/v1/core/admin/showtimes/{id}/cancel": {},
+  "POST /api/v1/core/admin/staff": {"email": "la-{slug}@example.com", "name": "Lạ", "password": "pw123456", "roles": ["CASHIER"], "cinemaIds": ["{cinemaId}"]},
+  "PATCH /api/v1/core/admin/staff/{id}": {"active": false},
+  "PUT /api/v1/core/admin/cinemas/{cinemaId}/prices": {"NORMAL": 1, "VIP": 1, "COUPLE": 1},
+  "PUT /api/v1/core/admin/cinemas/{id}": {"name": "Đổi tên", "address": "x"},
+  "PUT /api/v1/core/admin/movies/{id}": {"title": "Đổi", "durationMinutes": 90, "ageRating": "P", "status": "NOW_SHOWING"},
+  "PUT /api/v1/core/admin/rooms/{id}": {"name": "Đổi"},
+  "PUT /api/v1/core/admin/showtimes/{id}": {"roomId": "{roomId}", "movieId": "{movieId}", "startsAt": "{date}T23:00:00+07:00", "format": "2D", "language": "SUB"},
+  "PATCH /api/v1/core/platform/tenants/{id}": {"status": "LOCKED"},
+  "PUT /api/v1/core/platform/tenants/{id}/merchant": {"merchantCode": "MX", "merchantSecret": "s"}
+}

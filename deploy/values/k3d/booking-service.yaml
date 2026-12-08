@@ -1,0 +1,23 @@
+hpa:
+  enabled: true
+  min: 2
+  max: 4
+  cpuPercent: 70
+ingress:
+  hosts: [admin.cinema.localhost, "*.cinema.localhost"]
+config:
+  management:
+    endpoints:
+      web:
+        exposure:
+          include: health,info,prometheus,mappings
+  cinema:
+    booking:
+      allowed-return-url-prefixes:
+        - http://localhost:4200/
+        - http://{slug}.localhost:4200/
+        - http://{slug}.cinema.localhost:8088/
+        - cinemaapp://
+    # Chế độ thí nghiệm: k6 bắn từ một máy qua LB k3d + Traefik (spec §11).
+    ratelimit:
+      exempt-cidrs: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16

@@ -1,0 +1,39 @@
+# Tên service (bắt buộc): core-api, booking-service, realtime-gateway, payment-mock.
+name: ""
+image:
+  repository: ""
+  tag: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets:
+  - ghcr-pull
+# Dùng khi hpa.enabled=false; khi HPA bật, chart không đặt spec.replicas.
+replicas: 1
+hpa:
+  enabled: false
+  min: 2
+  max: 4
+  cpuPercent: 70
+resources:
+  requests:
+    cpu: 100m
+    memory: 384Mi
+  limits:
+    memory: 640Mi
+# Env lấy từ Secret có sẵn trong cụm: [{name, secret, key}]
+envFromSecrets: []
+# Mount Secret cinema-jwt vào /config/jwt
+jwt:
+  enabled: false
+  keys: []
+# Cấu hình Spring (map) → application.yml; values các môi trường được gộp sâu.
+config: {}
+ingress:
+  className: traefik
+  hosts: []
+  paths: []
+podAnnotations: {}
+# Giây trước khi pod rời nút NotReady/Unreachable (mặc định k8s 300). Để trống = mặc định.
+tolerationSeconds: null
+# Cho Alloy thu metric Spring (spec §14).
+metrics:
+  scrape: true

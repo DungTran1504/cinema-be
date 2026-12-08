@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cổng thanh toán thử nghiệm</title>
+  <style>
+    :root { --bg: #f4f5f7; --card: #ffffff; --text: #1f2328; --muted: #636c76; --ok: #1a7f37; --bad: #cf222e; --warn-bg: #fff8c5; --warn: #7d4e00; }
+    body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
+    .banner { background: var(--warn-bg); color: var(--warn); padding: 10px 16px; text-align: center; font-weight: 600; }
+    .card { max-width: 420px; margin: 32px auto; background: var(--card); border-radius: 12px; padding: 24px; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+    h1 { font-size: 20px; margin: 0 0 16px; }
+    dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; margin: 0 0 20px; }
+    dt { color: var(--muted); } dd { margin: 0; text-align: right; font-weight: 600; }
+    .amount { font-size: 28px; font-weight: 700; text-align: center; margin: 8px 0 20px; font-variant-numeric: tabular-nums; }
+    .timer { text-align: center; color: var(--muted); margin-bottom: 20px; font-variant-numeric: tabular-nums; }
+    form { margin: 0 0 10px; } button { width: 100%; padding: 12px; font-size: 16px; border-radius: 8px; border: 1px solid #d0d7de; cursor: pointer; }
+    .ok { background: var(--ok); color: #fff; border-color: var(--ok); } .bad { color: var(--bad); } .status { text-align: center; font-weight: 600; }
+  </style>
+</head>
+<body>
+<div class="banner">Môi trường thử nghiệm — không trừ tiền thật</div>
+<div class="card">
+  <h1>Cổng thanh toán thử nghiệm</h1>
+  <dl>
+    <dt>Đơn vị nhận</dt><dd th:text="${p.merchantName}">Rạp</dd>
+    <dt>Mã đơn</dt><dd th:text="${p.orderRef}">x</dd>
+  </dl>
+  <div class="amount" th:text="${amountText}">0 ₫</div>
+  <div th:if="${p.status == 'PENDING'}">
+    <div class="timer">Hết hạn sau <span id="timer" th:attr="data-expires=${expiresAtMillis}">15:00</span></div>
+    <form th:action="@{/pay/{id}/success(id=${p.id})}" method="post"><button class="ok" type="submit">Thanh toán thành công</button></form>
+    <form th:action="@{/pay/{id}/fail(id=${p.id})}" method="post"><button class="bad" type="submit">Thanh toán thất bại</button></form>
+    <form th:action="@{/pay/{id}/cancel(id=${p.id})}" method="post"><button type="submit">Hủy</button></form>
+  </div>
+  <p class="status" th:unless="${p.status == 'PENDING'}" th:text="'Giao dịch đã kết thúc: ' + ${p.status}">Đã xong</p>
+</div>
+<script>
+  const el = document.getElementById('timer');
+  if (el) {
+    const end = Number(el.dataset.expires);
+    const tick = () => {
+      const s = Math.max(0, Math.floor((end - Date.now()) / 1000));
+      el.textContent = String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+    };
+    tick();
+    setInterval(tick, 1000);
+  }
+</script>
+</body>
+</html>

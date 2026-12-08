@@ -1,0 +1,45 @@
+spring:
+  application:
+    name: payment-mock
+  threads:
+    virtual:
+      enabled: true
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+  datasource:
+    username: paymock_app
+    password: paymock
+  flyway:
+    user: cinema_owner
+    password: owner
+    schemas: paymock
+    default-schema: paymock
+    create-schemas: false
+server:
+  port: 8080
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      group:
+        readiness:
+          # Không gồm Redis: mất Redis không được rút pod khỏi Service.
+          include: readinessState,db
+          show-components: always
+
+logging:
+  structured:
+    format:
+      console: logstash
+
+paymock:
+  simulate-enabled: false
+  dispatcher:
+    enabled: true

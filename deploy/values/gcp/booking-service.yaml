@@ -1,0 +1,22 @@
+hpa:
+  enabled: true
+  min: 3
+  max: 6
+  cpuPercent: 70
+tolerationSeconds: 30
+ingress:
+  hosts: [admin.DOMAIN, "*.DOMAIN"]
+config:
+  management:
+    endpoints:
+      web:
+        exposure:
+          include: health,info,prometheus,mappings
+  cinema:
+    booking:
+      allowed-return-url-prefixes:
+        - https://{slug}.DOMAIN/
+        - cinemaapp://
+    # CHẾ ĐỘ THÍ NGHIỆM (giai đoạn lab): nới giới hạn cho VM4 bắn k6. TẮT KHI BÁN.
+    ratelimit:
+      exempt-cidrs: 10.10.0.20/32

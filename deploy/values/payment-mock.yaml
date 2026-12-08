@@ -1,0 +1,27 @@
+name: payment-mock
+envFromSecrets:
+  - {name: SPRING_DATASOURCE_PASSWORD, secret: pg-paymock-app, key: password}
+  - {name: SPRING_FLYWAY_PASSWORD, secret: pg-owner, key: password}
+  - {name: CINEMA_INTERNAL_TOKEN, secret: cinema-internal, key: CINEMA_INTERNAL_TOKEN}
+  - {name: PAYMOCK_ADMIN_USER, secret: paymock-admin, key: PAYMOCK_ADMIN_USER}
+  - {name: PAYMOCK_ADMIN_PASSWORD, secret: paymock-admin, key: PAYMOCK_ADMIN_PASSWORD}
+# Chỉ các đường dẫn công khai: trang thanh toán, API cổng (ký HMAC), trang nút vặn sự cố (basic auth).
+# Không mở "/" để /actuator/** và /internal/** không bao giờ ra internet (spec §5).
+ingress:
+  paths: [/pay, /api/payments, /admin]
+config:
+  management:
+    metrics:
+      distribution:
+        # Histogram cho p50/p95/p99 trên Grafana (spec §14).
+        percentiles-histogram:
+          "[http.server.requests]": true
+  spring:
+    datasource:
+      url: jdbc:postgresql://cinema-pg-rw:5432/cinema?connectTimeout=5&socketTimeout=30&tcpKeepAlive=true
+  cinema:
+    internal-token: ${CINEMA_INTERNAL_TOKEN}
+  paymock:
+    admin:
+      user: ${PAYMOCK_ADMIN_USER}
+      password: ${PAYMOCK_ADMIN_PASSWORD}

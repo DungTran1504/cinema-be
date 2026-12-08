@@ -1,0 +1,6 @@
+spring:
+  datasource:
+    username: core_app
+    password: core
+cinema:
+  internal-token: test-internal-token

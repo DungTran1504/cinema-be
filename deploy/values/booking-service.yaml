@@ -1,0 +1,45 @@
+name: booking-service
+envFromSecrets:
+  - {name: SPRING_DATASOURCE_PASSWORD, secret: pg-booking-app, key: password}
+  - {name: SPRING_FLYWAY_PASSWORD, secret: pg-owner, key: password}
+  - {name: CINEMA_JOBS_DATASOURCE_PASSWORD, secret: pg-booking-jobs, key: password}
+  - {name: CINEMA_INTERNAL_TOKEN, secret: cinema-internal, key: CINEMA_INTERNAL_TOKEN}
+  - {name: CINEMA_TICKET_QR_SECRET, secret: booking-qr, key: CINEMA_TICKET_QR_SECRET}
+jwt:
+  enabled: true
+  keys: [public.pem]
+ingress:
+  paths: [/api/v1/booking]
+config:
+  management:
+    metrics:
+      distribution:
+        # Histogram cho p50/p95/p99 trên Grafana (spec §14).
+        percentiles-histogram:
+          "[http.server.requests]": true
+  spring:
+    datasource:
+      url: jdbc:postgresql://cinema-pg-rw:5432/cinema?connectTimeout=5&socketTimeout=30&tcpKeepAlive=true
+    data:
+      redis:
+        sentinel:
+          master: cinema
+          nodes:
+            - redis-sentinel-0.redis-sentinel.cinema.svc.cluster.local:26379
+            - redis-sentinel-1.redis-sentinel.cinema.svc.cluster.local:26379
+            - redis-sentinel-2.redis-sentinel.cinema.svc.cluster.local:26379
+  cinema:
+    internal-token: ${CINEMA_INTERNAL_TOKEN}
+    jwt:
+      public-key-location: file:/config/jwt/public.pem
+    paymock:
+      base-url: http://payment-mock:8080
+    booking:
+      public-base-url: http://booking-service:8080
+    ticket:
+      qr-secret: ${CINEMA_TICKET_QR_SECRET}
+    jobs:
+      datasource:
+        url: jdbc:postgresql://cinema-pg-rw:5432/cinema?connectTimeout=5&socketTimeout=30&tcpKeepAlive=true
+        username: booking_jobs
+        password: ${CINEMA_JOBS_DATASOURCE_PASSWORD}

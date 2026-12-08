@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# deploy.sh <service> <tag> <env> [tham số helm thêm] — helm upgrade một service; CI và máy local dùng chung.
+# IMAGE_REGISTRY có (CI: ghcr.io/<owner>) ⇒ image <registry>/cinema-<service>; không có ⇒ image local cinema/<service>.
+set -euo pipefail
+svc=${1:?service}; tag=${2:?tag}; env=${3:?env}; shift 3
+D=$(cd "$(dirname "$0")" && pwd)
+case $env in
+  k3d) ctx=${KUBE_CONTEXT:-k3d-cinema} ;;
+  *) ctx=${KUBE_CONTEXT:?cần KUBE_CONTEXT cho môi trường $env} ;;
+esac
+if [ -n "${IMAGE_REGISTRY:-}" ]; then
+  repo="$(printf '%s' "$IMAGE_REGISTRY" | tr '[:upper:]' '[:lower:]')/cinema-$svc"
+else
+  repo="cinema/$svc"
+fi
+# CI chạy song song: lần chạy cũ tới sau không được ghi đè bản mới hơn đang chạy.
+cur=$(helm get values "$svc" --kube-context "$ctx" -n cinema -o json 2>/dev/null | jq -r '.image.tag? // empty' 2>/dev/null || true)
+if [ -n "$cur" ] && [ "$cur" != "$tag" ] \
+  && git -C "$D" rev-parse -q --verify "$tag^{commit}" >/dev/null 2>&1 \
+  && git -C "$D" rev-parse -q --verify "$cur^{commit}" >/dev/null 2>&1 \
+  && git -C "$D" merge-base --is-ancestor "$tag" "$cur"; then
+  echo "$svc: đang chạy $cur (mới hơn $tag) — bỏ qua"; exit 0
+fi
+# Deploy hỏng ⇒ tự quay về bản trước (Helm 4: --rollback-on-failure, Helm 3: --atomic); chọn theo số phiên bản.
+case $(helm version --short) in
+  v3.*) rollback=--atomic ;;
+  *) rollback=--rollback-on-failure ;;
+esac
+helm upgrade --install "$svc" "$D/helm/cinema-service" --kube-context "$ctx" -n cinema \
+  -f "$D/values/$svc.yaml" -f "$D/values/$env/$svc.yaml" \
+  --set image.repository="$repo" --set image.tag="$tag" \
+  --wait --timeout "${DEPLOY_TIMEOUT:-10m}" --history-max 10 "$rollback" "$@"

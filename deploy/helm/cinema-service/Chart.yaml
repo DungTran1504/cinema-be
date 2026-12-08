@@ -1,0 +1,5 @@
+apiVersion: v2
+name: cinema-service
+description: Chart chung cho một service Spring của hệ thống đặt vé (mỗi service một release riêng).
+type: application
+version: 0.1.0

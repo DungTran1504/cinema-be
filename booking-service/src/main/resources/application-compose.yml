@@ -1,0 +1,26 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://postgres:5432/cinema
+  data:
+    redis:
+      host: redis
+      port: 6379
+cinema:
+  internal-token: ${CINEMA_INTERNAL_TOKEN}
+  jwt:
+    public-key-location: file:/config/dev-jwt/public.pem
+  paymock:
+    base-url: http://payment-mock:8080
+  booking:
+    public-base-url: http://booking-service:8080
+    allowed-return-url-prefixes:
+      - http://localhost:4200/
+      - http://{slug}.localhost:4200/
+      - cinemaapp://
+  ticket:
+    qr-secret: dev-qr-secret
+  jobs:
+    datasource:
+      url: jdbc:postgresql://postgres:5432/cinema
+      username: booking_jobs
+      password: jobs

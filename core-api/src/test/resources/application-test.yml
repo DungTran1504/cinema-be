@@ -1,0 +1,13 @@
+cinema:
+  internal-token: test-internal-token
+  jwt:
+    private-key-location: file:../config/dev-jwt/private.pem
+    public-key-location: file:../config/dev-jwt/public.pem
+  booking:
+    base-url: http://localhost:1
+  paymock:
+    base-url: http://localhost:1
+  bootstrap:
+    platform-admin:
+      email: admin@cinema.local
+      password: admin12345

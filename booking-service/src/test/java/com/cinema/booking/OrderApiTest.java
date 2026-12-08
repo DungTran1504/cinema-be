@@ -1,0 +1,112 @@
+package com.cinema.booking;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.cinema.booking.support.BookingTestBase;
+import com.cinema.testsupport.TestResponse;
+import java.time.temporal.ChronoUnit;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+class OrderApiTest extends BookingTestBase {
+
+    TenantRef t;
+    Opened st;
+    TestResponse h;
+
+    @BeforeEach
+    void setUp() {
+        t = tenant();
+        st = openShowtime(t, 10);
+        h = holdOnline(t, st, st.seat(1), st.seat(2));
+    }
+
+    @Test
+    void createOrderMovesSeatsToPendingPayment() {
+        var o = createOrder(t, h);
+        assertThat(o.status()).isEqualTo(201);
+        assertThat(o.text("status")).isEqualTo("PENDING_PAYMENT");
+        assertThat(o.body().path("amount").asLong()).isEqualTo(75_000L + 95_000L);
+        assertThat(o.text("payUrl")).startsWith("http://pay.test/pay/");
+        assertThat(o.text("code")).matches("[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{8}");
+        assertThat(statusOf(st.showtimeId(), st.seat(1))).isEqualTo("PENDING_PAYMENT");
+        assertThat(gateway.requests().get(0).ipnUrl()).endsWith("/api/v1/booking/payments/webhook");
+        assertThat(gateway.requests().get(0).expiresInSeconds()).isEqualTo(900);
+    }
+
+    @Test
+    void createOrderTwiceReturnsSameOrder() {
+        var a = createOrder(t, h);
+        var b = createOrder(t, h);
+        assertThat(b.status()).isEqualTo(200);
+        assertThat(b.text("id")).isEqualTo(a.text("id"));
+        assertThat(gateway.createCalls()).isEqualTo(1);
+    }
+
+    @Test
+    void returnUrlOutsideTenantIsRejected() {
+        var e = createOrder(t, h, "https://evil.example/");
+        assertThat(e.status()).isEqualTo(400);
+        assertThat(e.code()).isEqualTo("RETURN_URL_NOT_ALLOWED");
+        assertThat(statusOf(st.showtimeId(), st.seat(1))).isEqualTo("HELD");
+    }
+
+    @Test
+    void otherTenantSlugInReturnUrlRejected() {
+        assertThat(createOrder(t, h, "http://rap-khac.localhost:4200/").code()).isEqualTo("RETURN_URL_NOT_ALLOWED");
+    }
+
+    @Test
+    void gatewayDownRevertsSeatsToHeld() {
+        gateway.failNext();
+        var e = createOrder(t, h);
+        assertThat(e.status()).isEqualTo(502);
+        assertThat(e.code()).isEqualTo("PAYMENT_GATEWAY_UNAVAILABLE");
+        assertThat(statusOf(st.showtimeId(), st.seat(1))).isEqualTo("HELD");
+        assertThat(createOrder(t, h).status()).isEqualTo(201);
+    }
+
+    @Test
+    void pendingSeatNotReclaimableEvenAfterHoldTime() {
+        createOrder(t, h);
+        clock.advance(12, ChronoUnit.MINUTES);
+        assertThat(holdOnline(t, st, st.seat(1)).code()).isEqualTo("SEAT_UNAVAILABLE");
+    }
+
+    @Test
+    void invalidPhoneRejected() {
+        var body = new java.util.LinkedHashMap<String, Object>();
+        body.put("holdId", h.text("holdId"));
+        body.put("customerName", "A");
+        body.put("phone", "123");
+        body.put("email", "a@example.com");
+        body.put("returnUrl", "http://localhost:4200/");
+        var r = http.post("/api/v1/booking/orders", body, java.util.Map.of("X-Tenant", t.slug(), "X-Hold-Token", h.text("holdToken")));
+        assertThat(r.code()).isEqualTo("VALIDATION_FAILED");
+    }
+
+    @Test
+    void getOrderNeedsHoldToken() {
+        var o = createOrder(t, h);
+        assertThat(getOrder(t, h, o.text("id")).text("status")).isEqualTo("PENDING_PAYMENT");
+        var other = holdOnline(t, st, st.seat(5));
+        assertThat(getOrder(t, other, o.text("id")).status()).isEqualTo(403);
+    }
+
+    @Test
+    void concurrentCreateWaitsForPaymentUrl() throws Exception {
+        var entered = new java.util.concurrent.CountDownLatch(1);
+        var release = new java.util.concurrent.CountDownLatch(1);
+        gateway.blockNextCreate(entered, release);
+        var first = java.util.concurrent.CompletableFuture.supplyAsync(() -> createOrder(t, h));
+        assertThat(entered.await(5, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+        var second = java.util.concurrent.CompletableFuture.supplyAsync(() -> createOrder(t, h));
+        Thread.sleep(300);
+        release.countDown();
+        var a = first.get(10, java.util.concurrent.TimeUnit.SECONDS);
+        var b = second.get(10, java.util.concurrent.TimeUnit.SECONDS);
+        assertThat(b.status()).isEqualTo(200);
+        assertThat(b.text("id")).isEqualTo(a.text("id"));
+        assertThat(b.text("payUrl")).isNotBlank();
+    }
+}

@@ -1,0 +1,9 @@
+spring:
+  data:
+    redis:
+      host: redis
+      port: 6379
+cinema:
+  internal-token: ${CINEMA_INTERNAL_TOKEN}
+  booking:
+    base-url: http://booking-service:8080
