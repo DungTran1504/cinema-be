@@ -7,7 +7,7 @@
   "POST /api/v1/booking/tickets/lookup": {"code": "{orderCode}", "phone": "0901234567"},
   "POST /api/v1/core/admin/cinemas/{cinemaId}/rooms": {"name": "Phòng lạ", "layout": {"rows": 1, "cols": 1, "rowLabels": ["A"], "seats": [{"row": 0, "col": 0, "span": 1, "type": "NORMAL", "label": "A1", "broken": false}]}},
   "POST /api/v1/core/admin/showtimes": {"roomId": "{roomId}", "movieId": "{movieId}", "startsAt": "{date}T22:30:00+07:00", "format": "2D", "language": "SUB"},
-  "POST /api/v1/core/admin/showtimes/copy": {"cinemaId": "{cinemaId}", "from": "{date}", "to": "{date}"},
+  "POST /api/v1/core/admin/showtimes/copy": {"cinemaId": "{cinemaId}", "fromDate": "{date}", "toDate": "{date}"},
   "POST /api/v1/core/admin/showtimes/open": {"ids": ["{showtimeId}"]},
   "POST /api/v1/core/admin/showtimes/{id}/cancel": {},
   "POST /api/v1/core/admin/staff": {"email": "la-{slug}@example.com", "name": "Lạ", "password": "pw123456", "roles": ["CASHIER"], "cinemaIds": ["{cinemaId}"]},
@@ -18,5 +18,5 @@
   "PUT /api/v1/core/admin/rooms/{id}": {"name": "Đổi"},
   "PUT /api/v1/core/admin/showtimes/{id}": {"roomId": "{roomId}", "movieId": "{movieId}", "startsAt": "{date}T23:00:00+07:00", "format": "2D", "language": "SUB"},
   "PATCH /api/v1/core/platform/tenants/{id}": {"status": "LOCKED"},
-  "PUT /api/v1/core/platform/tenants/{id}/merchant": {"merchantCode": "MX", "merchantSecret": "s"}
+  "PUT /api/v1/core/platform/tenants/{id}/merchant": {"regenerateSecret": true}
 }

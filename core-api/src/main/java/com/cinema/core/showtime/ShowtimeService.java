@@ -168,6 +168,19 @@ public class ShowtimeService {
 
     public List<CopyResult> copy(UUID cinemaId, LocalDate from, LocalDate to) {
         CinemaPrincipal p = Access.requireAny(Access.MANAGERS);
+        Map<String, Object> fields = new LinkedHashMap<>();
+        if (cinemaId == null) {
+            fields.put("cinemaId", "bắt buộc");
+        }
+        if (from == null) {
+            fields.put("fromDate", "bắt buộc");
+        }
+        if (to == null) {
+            fields.put("toDate", "bắt buộc");
+        }
+        if (!fields.isEmpty()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Thông tin sao chép chưa hợp lệ", Map.of("fields", fields));
+        }
         Access.requireCinema(p, cinemaId);
         List<ShowtimeView> sources = itemTx.execute(s -> byDay(cinemaId, from, false)).stream()
                 .filter(v -> !v.status().equals(ShowtimeStatus.CANCELLED.name())).toList();

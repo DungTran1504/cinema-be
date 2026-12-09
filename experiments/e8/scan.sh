@@ -54,7 +54,10 @@ while IFS=$'\t' read -r method pattern; do
   url=$(fill "$pattern") || { errors=$((errors + 1)); continue; }
   [ "$method" = GET ] && url="$url?cinemaId=$(b cinemaId)&showtimeId=$(b showtimeId)&date=$(b date)"
   args=(-s -o "$TMP/body" -w '%{http_code}' -X "$method" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json')
-  [ "$method" != GET ] && [ "$method" != DELETE ] && args+=(--data "$(body_for "$method" "$pattern")")
+  sent=""
+  [ "$method" != GET ] && [ "$method" != DELETE ] && sent=$(body_for "$method" "$pattern") && args+=(--data "$sent")
+  # Id do chính A gửi trong body được trả lại (vd {"id":…,"ok":false}) không phải lộ dữ liệu.
+  while IFS= read -r id; do case $sent in *"$id"*) ;; *) printf '%s\n' "$id" ;; esac; done < "$TMP/ids.txt" > "$TMP/leak-ids.txt"
   for pass in 1 2; do
     extra=()
     [ $pass = 1 ] && extra=(-H "X-Tenant: $(b slug)")
@@ -64,7 +67,7 @@ while IFS=$'\t' read -r method pattern; do
       case $code in 401|403) ;; *) verdict="LỖI: mong 401/403" ;; esac
     else
       if [ "$code" -ge 500 ]; then verdict="LỖI: 5xx"
-      elif [ "$code" -ge 200 ] && [ "$code" -lt 300 ] && grep -qF -f "$TMP/ids.txt" "$TMP/body"; then verdict="LỖI: lộ dữ liệu rạp B"
+      elif [ "$code" -ge 200 ] && [ "$code" -lt 300 ] && grep -qF -f "$TMP/leak-ids.txt" "$TMP/body"; then verdict="LỖI: lộ dữ liệu rạp B"
       fi
     fi
     [ "$verdict" = ok ] || errors=$((errors + 1))
