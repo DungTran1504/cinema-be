@@ -13,8 +13,9 @@ if [ -n "${IMAGE_REGISTRY:-}" ]; then
 else
   repo="cinema/$svc"
 fi
-# CI chạy song song: lần chạy cũ tới sau không được ghi đè bản mới hơn đang chạy.
-cur=$(helm get values "$svc" --kube-context "$ctx" -n cinema -o json 2>/dev/null | jq -r '.image.tag? // empty' 2>/dev/null || true)
+# SKIP_IF_OLDER=1 (deploy "bản mới nhất"): không ghi đè bản mới hơn đang chạy. Chỉ định tag cũ = quay về chủ động.
+cur=""
+[ "${SKIP_IF_OLDER:-0}" = 1 ] && cur=$(helm get values "$svc" --kube-context "$ctx" -n cinema -o json 2>/dev/null | jq -r '.image.tag? // empty' 2>/dev/null || true)
 if [ -n "$cur" ] && [ "$cur" != "$tag" ] \
   && git -C "$D" rev-parse -q --verify "$tag^{commit}" >/dev/null 2>&1 \
   && git -C "$D" rev-parse -q --verify "$cur^{commit}" >/dev/null 2>&1 \

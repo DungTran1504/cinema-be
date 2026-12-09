@@ -9,6 +9,7 @@ Tài liệu (spec, kế hoạch, STATUS) nằm trong repo `cinema-be` ở `cinem
 - **Code xong cả 13 task**, chưa commit (chỉ stage): `cinema-be` 352 file, `cinema-infra` 26 file.
 - **Đã kiểm (không cần cụm):** `./mvnw -q verify` 280/280 · smoke trên Compose · `deploy/test-render.sh` 15/15 · `helm lint` hai chart · `scripts/ci/changed-modules.test.sh` 12/12 · `seed.sh`, SQL bất biến, `chaos.sh`, `checksum.sql` (trên Compose) · `apply-secrets.sh` với kubectl giả.
 - **Chưa kiểm:** mọi thứ cần cụm k3d, `actionlint`, và vòng CI trên GitHub.
+- 09/12: CI/CD đổi kiểu GitLab: `ci.yml` chỉ kiểm + build image (+ job `ci-ok` cho luật nhánh), deploy bấm tay theo service ở `.github/workflows/deploy.yml` (không còn `DEPLOY_ENVS`); code qua nhánh + PR.
 - 08/12: review cuối chung với kế hoạch 5 đã sửa xong (xem `cinema-plan5-STATUS.md` mục "Review cuối"). Thay đổi chạm kế hoạch 4: CI tìm BASE qua `scripts/ci/base-sha.sh` (cần quyền `actions: read`), push không xếp hàng chung, job deploy `timeout-minutes: 20`; `deploy.sh` đọc phiên bản Helm qua `helm version` và bỏ qua khi bản đang chạy mới hơn; `k3d-up.sh` không đổi context của máy; payment-mock chỉ mở `/pay`, `/api/payments`, `/admin`.
 - Người dùng chọn **để sau** (08/12). Chỉ làm tiếp khi người dùng yêu cầu.
 
@@ -47,4 +48,4 @@ Mỗi thí nghiệm viết báo cáo `docs/experiments/E<n>.md`.
 
 ### 3. Task 8 — cần GitHub của người dùng
 
-Tạo repo private `cinema-be`, `cinema-infra`; commit + push; cài runner tự host (nhãn `cinema-k3d`) trên máy chạy k3d; tạo token đọc GHCR rồi chạy `GHCR_USER=… GHCR_TOKEN=… cinema-infra/scripts/ghcr-secret.sh`. Kiểm: CI xanh, image đa kiến trúc trên GHCR, job deploy chạy trên runner, rollback, deploy hỏng tự quay về.
+Repo đã có trên GitHub (`DungTran1504/cinema-be`, `DungTran1504/cinema-infra`, 08/12). Còn: cài runner tự host (nhãn `cinema-k3d`) trên máy chạy k3d; tạo token đọc GHCR rồi chạy `GHCR_USER=… GHCR_TOKEN=… cinema-infra/scripts/ghcr-secret.sh`. Kiểm: CI xanh, image đa kiến trúc trên GHCR, Actions → deploy → Run workflow (env `k3d`, tick service) chạy trên runner, điền tag cũ để quay về, deploy hỏng tự quay về.

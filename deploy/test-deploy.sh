@@ -20,16 +20,17 @@ check "Helm 3 ⇒ --atomic" 'grep -q -- "--atomic" <<< "$A3" && ! grep -q -- "--
 check "ghim --kube-context k3d-cinema" 'grep -q -- "--kube-context k3d-cinema" <<< "$A4"'
 check "image từ GHCR, owner viết thường" 'grep -q "image.repository=ghcr.io/owner/cinema-booking-service" <<< "$A4"'
 check "đường dev dùng image local" 'grep -q "image.repository=cinema/booking-service" <<< "$A3"'
-# CI chạy song song: lần chạy cũ không được ghi đè bản mới hơn đang chạy.
+# SKIP_IF_OLDER=1 (deploy "bản mới nhất"): không ghi đè bản mới hơn đang chạy. Không bật: chỉ định tag cũ = quay về chủ động.
 G="$TMP/repo"; mkdir -p "$G/deploy"; cp "$D/deploy.sh" "$G/deploy/"
 git -C "$G" init -q && git -C "$G" -c user.email=t@t -c user.name=t commit -q --allow-empty -m c1
 c1=$(git -C "$G" rev-parse --short=12 HEAD)
 git -C "$G" -c user.email=t@t -c user.name=t commit -q --allow-empty -m c2
 c2=$(git -C "$G" rev-parse --short=12 HEAD)
-rung() { rm -f "$TMP/args"; PATH="$TMP:$PATH" FAKE_HELM_VERSION=v4.3.3 ARGS_FILE="$TMP/args" FAKE_CUR=$2 bash "$G/deploy/deploy.sh" core-api "$1" k3d >/dev/null 2>&1; [ -f "$TMP/args" ] && echo upgrade || echo skip; }
+rung() { rm -f "$TMP/args"; PATH="$TMP:$PATH" FAKE_HELM_VERSION=v4.3.3 ARGS_FILE="$TMP/args" FAKE_CUR=$2 SKIP_IF_OLDER=${SKIP:-1} bash "$G/deploy/deploy.sh" core-api "$1" k3d >/dev/null 2>&1; [ -f "$TMP/args" ] && echo upgrade || echo skip; }
 check "bản đang chạy mới hơn ⇒ bỏ qua" '[ "$(rung "$c1" "$c2")" = skip ]'
 check "bản mới hơn bản đang chạy ⇒ deploy" '[ "$(rung "$c2" "$c1")" = upgrade ]'
 check "deploy lại đúng bản đang chạy ⇒ deploy" '[ "$(rung "$c2" "$c2")" = upgrade ]'
 check "tag không phải commit (dev) ⇒ deploy" '[ "$(rung dev "$c2")" = upgrade ]'
 check "chưa có release ⇒ deploy" '[ "$(rung "$c1" "")" = upgrade ]'
+check "không bật SKIP_IF_OLDER, tag cũ hơn ⇒ vẫn deploy (quay về)" '[ "$(SKIP=0 rung "$c1" "$c2")" = upgrade ]'
 exit $fail

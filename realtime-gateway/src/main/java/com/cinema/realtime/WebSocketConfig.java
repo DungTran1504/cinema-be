@@ -82,7 +82,7 @@ public class WebSocketConfig implements WebSocketConfigurer {
 
         @Bean
         GracefulReconnect gracefulReconnect(SeatSocketHandler handler) {
-            return new GracefulReconnect(handler);
+            return new GracefulReconnect(handler::openSessions);
         }
 
         @Bean

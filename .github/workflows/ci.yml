@@ -9,8 +9,8 @@ permissions:
   contents: read
   actions: read
 
-# PR: bản mới huỷ bản cũ. Push: mỗi lần một nhóm riêng (không xếp hàng chung) — runner Mac tắt máy
-# không chặn push sau; thứ tự deploy giữ bằng concurrency của job deploy + deploy.sh bỏ qua bản cũ hơn.
+# CI chỉ kiểm + build image; deploy bấm tay theo service ở workflow "deploy" (.github/workflows/deploy.yml).
+# PR: bản mới huỷ bản cũ. Push: mỗi lần một nhóm riêng, không xếp hàng chung.
 concurrency:
   group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -102,29 +102,15 @@ jobs:
             -Djib.to.auth.username="$REGISTRY_USER" \
             -Djib.to.auth.password="$REGISTRY_TOKEN"
 
-  # Chỉ bước này chạy trên runner tự host cạnh cụm (runner tự kết nối ra GitHub, cụm không mở cổng vào).
-  # Môi trường lấy từ biến repo DEPLOY_ENVS (mặc định ["k3d"]); runner mỗi môi trường mang nhãn cinema-<env>.
-  deploy:
-    needs: [changes, image]
-    runs-on: [self-hosted, "cinema-${{ matrix.env }}"]
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        env: ${{ fromJSON(vars.DEPLOY_ENVS || '["k3d"]') }}
-        service: ${{ fromJSON(needs.changes.outputs.services) }}
-    concurrency:
-      group: deploy-${{ matrix.env }}-${{ matrix.service }}
-      cancel-in-progress: false
+  # Một kết quả duy nhất cho luật bảo vệ nhánh (matrix test đổi tên theo service, có job bị bỏ qua hợp lệ).
+  ci-ok:
+    needs: [changes, lint, test, image]
+    if: always()
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - name: helm upgrade
+      - name: Mọi job cần thiết đều qua
         env:
-          SERVICE: ${{ matrix.service }}
-          DEPLOY_ENV: ${{ matrix.env }}
-          IMAGE_REGISTRY: ghcr.io/${{ github.repository_owner }}
-          # Runner GCP dùng kubeconfig của k3s trên node-1 (context "default").
-          KUBE_CONTEXT: ${{ matrix.env == 'gcp' && 'default' || '' }}
-        run: deploy/deploy.sh "$SERVICE" "${GITHUB_SHA::12}" "$DEPLOY_ENV"
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Kết quả: $RESULTS"
+          case " $RESULTS " in *" failure "*|*" cancelled "*) exit 1 ;; esac
