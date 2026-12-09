@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -39,6 +40,7 @@ public class MutableClock extends Clock {
 
     @Override
     public Instant instant() {
-        return now.get();
+        // Như Clocks.micros() của ứng dụng: Postgres chỉ lưu micro giây.
+        return now.get().truncatedTo(ChronoUnit.MICROS);
     }
 }

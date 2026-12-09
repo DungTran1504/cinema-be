@@ -66,6 +66,8 @@ class HoldApiTest extends BookingTestBase {
 
     @Test
     void addingSeatDoesNotExtendExpiry() {
+        // Đồng hồ Linux có nano giây, Postgres chỉ lưu micro giây.
+        clock.setInstant(clock.instant().plusNanos(789));
         var h = holdOnline(t, st, st.seat(1));
         clock.advance(3, ChronoUnit.MINUTES);
         var a = addSeats(t, h, st.seat(2));

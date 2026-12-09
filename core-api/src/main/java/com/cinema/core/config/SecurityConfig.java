@@ -4,6 +4,7 @@ import com.cinema.common.security.CinemaSecurity;
 import com.cinema.common.tenant.TenantAwareTransactionManager;
 import com.cinema.common.tenant.TenantFilter;
 import com.cinema.common.tenant.TenantResolver;
+import com.cinema.common.time.Clocks;
 import com.cinema.common.web.InternalTokenFilter;
 import com.cinema.common.web.IpRanges;
 import java.time.Clock;
@@ -54,7 +55,7 @@ public class SecurityConfig {
 
     @Bean
     Clock clock() {
-        return Clock.systemUTC();
+        return Clocks.micros();
     }
 
     @Bean

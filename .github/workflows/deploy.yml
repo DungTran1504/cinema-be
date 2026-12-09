@@ -1,0 +1,91 @@
+name: deploy
+
+# Deploy bấm tay theo service (giống job manual của GitLab): Actions → deploy → Run workflow,
+# chọn môi trường, tick service, để trống tag = image mới nhất của nhánh đã chọn.
+on:
+  workflow_dispatch:
+    inputs:
+      env:
+        description: Môi trường
+        type: choice
+        options: [gcp, k3d]
+        default: gcp
+      core-api:
+        description: core-api
+        type: boolean
+        default: false
+      booking-service:
+        description: booking-service
+        type: boolean
+        default: false
+      realtime-gateway:
+        description: realtime-gateway
+        type: boolean
+        default: false
+      payment-mock:
+        description: payment-mock
+        type: boolean
+        default: false
+      tag:
+        description: Tag image (12 ký tự SHA) — để trống = bản mới nhất; điền tag cũ = quay về
+        type: string
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      targets: ${{ steps.resolve.outputs.targets }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: resolve
+        env:
+          INPUTS: ${{ toJSON(inputs) }}
+          TAG: ${{ inputs.tag }}
+          OWNER: ${{ github.repository_owner }}
+          TOKEN: ${{ github.token }}
+        run: |
+          services=$(bash scripts/ci/pick-services.sh)
+          targets='[]'
+          for s in $(jq -r '.[]' <<< "$services"); do
+            t=$(bash scripts/ci/resolve-tag.sh "$s")
+            echo "$s → $t"
+            targets=$(jq -c --arg s "$s" --arg t "$t" '. + [{service: $s, tag: $t}]' <<< "$targets")
+          done
+          echo "targets=$targets" >> "$GITHUB_OUTPUT"
+
+  # Chạy trên runner tự host cạnh cụm (nhãn cinema-<env>); runner tự kết nối ra GitHub, cụm không mở cổng vào.
+  deploy:
+    needs: plan
+    name: deploy ${{ matrix.service }} (${{ inputs.env }})
+    runs-on: [self-hosted, "cinema-${{ inputs.env }}"]
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.targets) }}
+    concurrency:
+      group: deploy-${{ inputs.env }}-${{ matrix.service }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: helm upgrade ${{ matrix.service }}:${{ matrix.tag }}
+        env:
+          SERVICE: ${{ matrix.service }}
+          TAG: ${{ matrix.tag }}
+          DEPLOY_ENV: ${{ inputs.env }}
+          IMAGE_REGISTRY: ghcr.io/${{ github.repository_owner }}
+          # Để trống tag = bản mới nhất ⇒ không ghi đè nếu đang chạy bản mới hơn.
+          SKIP_IF_OLDER: ${{ inputs.tag == '' && '1' || '0' }}
+          # Runner GCP dùng kubeconfig của k3s trên node-1 (context "default").
+          KUBE_CONTEXT: ${{ inputs.env == 'gcp' && 'default' || '' }}
+        run: deploy/deploy.sh "$SERVICE" "$TAG" "$DEPLOY_ENV"

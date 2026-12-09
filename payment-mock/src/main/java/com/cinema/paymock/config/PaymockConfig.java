@@ -1,5 +1,6 @@
 package com.cinema.paymock.config;
 
+import com.cinema.common.time.Clocks;
 import com.cinema.common.web.InternalTokenFilter;
 import java.time.Clock;
 import org.springframework.beans.factory.annotation.Value;
@@ -35,7 +36,7 @@ public class PaymockConfig {
 
     @Bean
     Clock clock() {
-        return Clock.systemUTC();
+        return Clocks.micros();
     }
 
     /** Tắt trong test để gọi WebhookDispatcher.tick() trực tiếp. */

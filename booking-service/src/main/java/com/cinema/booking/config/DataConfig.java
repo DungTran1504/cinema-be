@@ -1,6 +1,7 @@
 package com.cinema.booking.config;
 
 import com.cinema.common.tenant.TenantAwareTransactionManager;
+import com.cinema.common.time.Clocks;
 import com.cinema.common.web.IpRanges;
 import java.time.Clock;
 import java.util.List;
@@ -27,6 +28,6 @@ public class DataConfig {
 
     @Bean
     Clock clock() {
-        return Clock.systemUTC();
+        return Clocks.micros();
     }
 }

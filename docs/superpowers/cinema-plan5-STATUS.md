@@ -28,6 +28,6 @@ Tài liệu (spec, kế hoạch, STATUS) nằm trong repo `cinema-be` ở `cinem
 
 1. Người dùng: cài `gcloud`, đăng nhập, chọn project, kiểm hạn mức vCPU; mua tên miền + Cloudflare + R2 theo `cinema-infra/gcp/CLOUDFLARE.md`; điền `secrets/gcp.env`.
 2. `cinema-infra/gcp/up.sh` → kiểm theo RUNBOOK mục 1.
-3. Runner GCP + `DEPLOY_ENVS=["gcp"]` → CI deploy 4 service.
+3. Runner GCP (`gcp/runner-install.sh`) → Actions → deploy → Run workflow (env `gcp`, tick 4 service).
 4. Thí nghiệm `TARGET=gcp`: E4 → E6 → E3 → E5 → E10, rồi E1, E7; báo cáo `docs/experiments/E<n>.md`.
 5. Xong thí nghiệm: tắt VM; trước 12/02/2027 dọn theo RUNBOOK mục 5.
