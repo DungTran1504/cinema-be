@@ -51,8 +51,9 @@ jq -n --slurpfile s "$S" --arg holdId "$(jq -r .holdId <<< "$h3")" --arg orderId
 kubectl -n cinema port-forward svc/core-api 18091:8080 >/dev/null 2>&1 & PFS+=($!)
 kubectl -n cinema port-forward svc/booking-service 18092:8080 >/dev/null 2>&1 & PFS+=($!)
 sleep 3
+# /actuator/mappings cần đăng nhập (chỉ health/prometheus mở) ⇒ dùng token chủ rạp A.
 for port in 18091 18092; do
-  curl -fsS "localhost:$port/actuator/mappings" | jq -r '
+  curl -fsS -H "Authorization: Bearer $(jq -r .ownerToken "$TMP/a.json")" "localhost:$port/actuator/mappings" | jq -r '
     [.contexts[].mappings.dispatcherServlets[][] | .details.requestMappingConditions? // empty
       | .methods[] as $m | .patterns[] | select(startswith("/api/v1/")) | [$m, .]]
     | .[] | @tsv'

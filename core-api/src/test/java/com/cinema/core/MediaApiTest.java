@@ -37,6 +37,13 @@ class MediaApiTest extends CoreTestBase {
     }
 
     @Test
+    void nonMultipartUploadIs400NotServerError() {
+        var r = http.post("/api/v1/core/admin/media", java.util.Map.of(), TestHttp.bearer(tenant.ownerToken()));
+        assertThat(r.status()).isEqualTo(400);
+        assertThat(r.text("code")).isEqualTo("VALIDATION_FAILED");
+    }
+
+    @Test
     void wrongTypeRejected() {
         var r = http.postMultipart("/api/v1/core/admin/media", "x.gif", "image/gif", new byte[1000], TestHttp.bearer(tenant.ownerToken()));
         assertThat(r.status()).isEqualTo(400);
