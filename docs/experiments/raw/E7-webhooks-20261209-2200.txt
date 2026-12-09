@@ -1,0 +1,4 @@
+booking_webhooks_total{result="applied"} 453
+booking_webhooks_total{result="bad_signature"} 752
+booking_webhooks_total{result="duplicate"} 348
+booking_webhooks_total{result="stale"} 86

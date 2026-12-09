@@ -55,9 +55,15 @@ echo "lệch SUCCESS↔PAID=$mismatch; REFUNDED: booking=$refunded_orders, paymo
 
 echo "== theo trạng thái đơn"
 psql_cinema "select status, count(*) from booking.orders where showtime_id = any('{$SHOWS}'::uuid[]) group by 1 order by 1" | tee "$RAW/E7-orders-$TS.txt"
-kubectl -n cinema port-forward svc/booking-service 18092:8080 >/dev/null 2>&1 & PF=$!
-sleep 2
-curl -s localhost:18092/actuator/prometheus | grep '^booking_webhooks_total' | tee "$RAW/E7-webhooks-$TS.txt" || true
-kill $PF 2>/dev/null || true
+# Bộ đếm webhook tính riêng từng pod ⇒ đọc từng pod (mỗi pod một cổng) rồi cộng.
+port=18093
+for pod in $(kubectl -n cinema get pod -l app.kubernetes.io/name=booking-service -o name); do
+  kubectl -n cinema port-forward "$pod" "$port:8080" >/dev/null 2>&1 & PF=$!
+  for _ in $(seq 1 20); do curl -sf "localhost:$port/actuator/health/liveness" >/dev/null && break; sleep 0.5; done
+  curl -s "localhost:$port/actuator/prometheus" | grep '^booking_webhooks_total' || true
+  kill $PF 2>/dev/null || true
+  port=$((port + 1))
+done | awk '{split($1, a, "\""); n[a[2]] += $2} END {for (k in n) printf "booking_webhooks_total{result=\"%s\"} %d\n", k, n[k]}' \
+  | sort | tee "$RAW/E7-webhooks-$TS.txt"
 
 if [ ${#reasons[@]} -eq 0 ]; then echo "E7 PASS"; else echo "E7 FAIL: ${reasons[*]}"; exit 1; fi
