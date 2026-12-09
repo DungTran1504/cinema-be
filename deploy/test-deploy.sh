@@ -17,6 +17,8 @@ check() { if eval "$2"; then echo "OK   $1"; else echo "SAI  $1"; fail=1; fi; }
 A4=$(run v4.3.3 ghcr.io/Owner); A3=$(run v3.12.3 "")
 check "Helm 4 ⇒ --rollback-on-failure (không --atomic)" 'grep -q -- "--rollback-on-failure" <<< "$A4" && ! grep -q -- "--atomic" <<< "$A4"'
 check "Helm 3 ⇒ --atomic" 'grep -q -- "--atomic" <<< "$A3" && ! grep -q -- "--rollback-on-failure" <<< "$A3"'
+check "Helm 4 ⇒ --force-conflicts (sửa tay trong cụm không chặn deploy)" 'grep -q -- "--force-conflicts" <<< "$A4"'
+check "Helm 3 ⇒ không --force-conflicts (Helm 3 không có cờ này)" '! grep -q -- "--force-conflicts" <<< "$A3"'
 check "ghim --kube-context k3d-cinema" 'grep -q -- "--kube-context k3d-cinema" <<< "$A4"'
 check "image từ GHCR, owner viết thường" 'grep -q "image.repository=ghcr.io/owner/cinema-booking-service" <<< "$A4"'
 check "đường dev dùng image local" 'grep -q "image.repository=cinema/booking-service" <<< "$A3"'
