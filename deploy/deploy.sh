@@ -23,11 +23,12 @@ if [ -n "$cur" ] && [ "$cur" != "$tag" ] \
   echo "$svc: đang chạy $cur (mới hơn $tag) — bỏ qua"; exit 0
 fi
 # Deploy hỏng ⇒ tự quay về bản trước (Helm 4: --rollback-on-failure, Helm 3: --atomic); chọn theo số phiên bản.
+# Helm 4 dùng server-side apply: trường bị sửa tay (vd kubectl patch hpa) gây xung đột ⇒ --force-conflicts để chart thắng.
 case $(helm version --short) in
-  v3.*) rollback=--atomic ;;
-  *) rollback=--rollback-on-failure ;;
+  v3.*) upgrade_flags=(--atomic) ;;
+  *) upgrade_flags=(--rollback-on-failure --force-conflicts) ;;
 esac
 helm upgrade --install "$svc" "$D/helm/cinema-service" --kube-context "$ctx" -n cinema \
   -f "$D/values/$svc.yaml" -f "$D/values/$env/$svc.yaml" \
   --set image.repository="$repo" --set image.tag="$tag" \
-  --wait --timeout "${DEPLOY_TIMEOUT:-10m}" --history-max 10 "$rollback" "$@"
+  --wait --timeout "${DEPLOY_TIMEOUT:-10m}" --history-max 10 "${upgrade_flags[@]}" "$@"
