@@ -280,7 +280,7 @@ Mã QR chứa `ticketId` + chữ ký HMAC. Quét ⇒ `UPDATE ticket SET status='
 - **GitHub Actions**, lọc theo đường dẫn: chỉ ứng dụng/service nào đổi mới build (đổi `common` ⇒ build lại cả 4 service). Các bước: lint → test (Testcontainers cho Postgres/Redis) → build image → đẩy lên GHCR gắn tag theo commit SHA → `helm upgrade` service đó (chỉ bước này chạy trên runner tự host). Hạn mức miễn phí 2.000 phút/tháng cho repo private — cần cache Maven/npm.
 - **Helm:** mỗi service là một release riêng (deploy và rollback độc lập). `helm upgrade --wait` kèm tự quay về bản trước khi deploy hỏng. **Rollback = `helm rollback <service>`.** Runner chết ⇒ tạm không deploy được, ứng dụng vẫn chạy. *(Người dùng chọn 08/12, thay ArgoCD.)*
 - **Tự scale:** HPA theo CPU cho `booking-service` và `realtime-gateway` (metrics-server có sẵn trong k3s); `core-api`, `payment-mock` số bản cố định. Số VM cố định 3 ⇒ chỉ scale pod trong sức chứa 3 máy, không tự thêm máy. *(Người dùng yêu cầu 08/12.)*
-- **Deploy không gián đoạn:** RollingUpdate `maxUnavailable: 0`, readiness gồm kết nối DB, PodDisruptionBudget giữ ≥2/3 bản, tắt êm (§7.6).
+- **Deploy không gián đoạn:** RollingUpdate `maxUnavailable: 0`, readiness chỉ gồm trạng thái ứng dụng — không gồm DB/Redis *(13/12, sau E1: pool DB cạn ⇒ cả 2 pod rút khỏi Service ⇒ 503; DB dùng chung nên rút pod không cứu được gì; lúc khởi động Flyway đã buộc DB phải kết nối được)*, PodDisruptionBudget giữ ≥2/3 bản, tắt êm (§7.6).
 - Kéo image private từ GHCR bằng token GitHub chỉ có quyền đọc package.
 
 ## 14. Giám sát
