@@ -35,4 +35,12 @@ check "deploy lại đúng bản đang chạy ⇒ deploy" '[ "$(rung "$c2" "$c2"
 check "tag không phải commit (dev) ⇒ deploy" '[ "$(rung dev "$c2")" = upgrade ]'
 check "chưa có release ⇒ deploy" '[ "$(rung "$c1" "")" = upgrade ]'
 check "không bật SKIP_IF_OLDER, tag cũ hơn ⇒ vẫn deploy (quay về)" '[ "$(SKIP=0 rung "$c1" "$c2")" = upgrade ]'
+# dev-deploy build đúng kiến trúc của Docker: image amd64 trên Mac ARM chạy giả lập Rosetta (sai số đo E1/E2).
+B="$TMP/be"; mkdir -p "$B/deploy"; cp "$D/dev-deploy.sh" "$B/deploy/"
+printf '#!/bin/bash\n' > "$B/deploy/deploy.sh"; printf '#!/bin/bash\necho "$@" > "$ARGS_FILE"\n' > "$B/mvnw"
+printf '#!/bin/bash\necho "$FAKE_ARCH"\n' > "$TMP/docker"; printf '#!/bin/bash\n' > "$TMP/k3d"
+chmod +x "$B/deploy/deploy.sh" "$B/mvnw" "$TMP/docker" "$TMP/k3d"
+rund() { rm -f "$TMP/args"; PATH="$TMP:$PATH" FAKE_ARCH=$1 ARGS_FILE="$TMP/args" bash "$B/deploy/dev-deploy.sh" >/dev/null 2>&1; cat "$TMP/args" 2>/dev/null; }
+check "dev: Docker aarch64 ⇒ build linux/arm64" 'grep -q -- "-Djib.from.platforms=linux/arm64" <<< "$(rund aarch64)"'
+check "dev: Docker x86_64 ⇒ build linux/amd64" 'grep -q -- "-Djib.from.platforms=linux/amd64" <<< "$(rund x86_64)"'
 exit $fail
