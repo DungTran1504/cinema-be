@@ -14,6 +14,7 @@ import org.springframework.web.bind.ServletRequestBindingException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 @RestControllerAdvice
@@ -34,7 +35,7 @@ public class GlobalErrorHandler {
     }
 
     @ExceptionHandler({HandlerMethodValidationException.class, HttpMessageNotReadableException.class, TypeMismatchException.class,
-            ServletRequestBindingException.class})
+            ServletRequestBindingException.class, MultipartException.class})
     ResponseEntity<ApiError> badRequest(Exception e) {
         return validation(Map.of());
     }
