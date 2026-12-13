@@ -51,7 +51,8 @@ date=$(TZ=Asia/Ho_Chi_Minh date -v+1d +%Y-%m-%d 2>/dev/null || TZ=Asia/Ho_Chi_Mi
 show=$(EXPECT=201 req POST "$CORE/api/v1/core/admin/showtimes" \
   "$(jq -nc --arg r "$roomId" --arg m "$movie" --arg d "$date" '{roomId:$r,movieId:$m,startsAt:($d + "T19:30:00+07:00"),format:"2D",language:"SUB"}')" "$AUTH" | jq -r .id)
 ids="$show"
-for i in $(seq 2 "$nshow"); do
+# Không dùng seq: seq của macOS đếm lùi khi đầu > cuối (seq 2 1 → "2 1").
+for ((i = 2; i <= nshow; i++)); do
   d=$(TZ=Asia/Ho_Chi_Minh date -v+${i}d +%Y-%m-%d 2>/dev/null || TZ=Asia/Ho_Chi_Minh date -d "+$i day" +%Y-%m-%d)
   id=$(EXPECT=201 req POST "$CORE/api/v1/core/admin/showtimes" \
     "$(jq -nc --arg r "$roomId" --arg m "$movie" --arg d "$d" '{roomId:$r,movieId:$m,startsAt:($d + "T19:30:00+07:00"),format:"2D",language:"SUB"}')" "$AUTH" | jq -r .id)
@@ -64,7 +65,7 @@ seats=$(EXPECT=200 req GET "$BOOK/api/v1/booking/showtimes/$show/seats" "" "X-Te
   | jq -c '[.seats[] | {id: .seatId, label, row, col, type: (.type)}]')
 
 cash='[]'
-for i in $(seq 1 "$cashiers"); do
+for ((i = 1; i <= cashiers; i++)); do
   email="cashier-$i-$slug@exp.local"
   EXPECT=201 req POST "$CORE/api/v1/core/admin/staff" \
     "$(jq -nc --arg e "$email" --arg p "$pw" --arg c "$cinema" '{email:$e,name:"Thu ngân",password:$p,roles:["CASHIER"],cinemaIds:[$c]}')" "$AUTH" >/dev/null

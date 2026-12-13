@@ -24,5 +24,5 @@ Mỗi script in `E<n> PASS` / `E<n> FAIL: <lý do>` (E3 in trần); dữ liệu 
 - `lib/check-invariants.sh`, `lib/steady.sh` (đơn PAID bị mất, chỉ số k6, image đang chạy), `lib/outage-window.sh` (cửa sổ lỗi từ CSV k6), `lib/ceiling.py` (trần E3 theo cửa sổ 30 giây, lỗi định nghĩa giống k6), `lib/vm4-cpu.sh`, `lib/chaos.sh`.
 - `k6/steady.js` — tải đều dùng chung cho E4/E5/E6/E10 (kèm client realtime `lib/observer.js`).
 
-Test offline (không cần cụm): `lib/test-steady.sh`, `lib/test-k6run.sh`, `lib/test-outage-window.sh`, `e8/test-scan.sh`,
+Test offline (không cần cụm): `lib/test-seed.sh`, `lib/test-steady.sh`, `lib/test-k6run.sh`, `lib/test-outage-window.sh`, `e8/test-scan.sh`,
 `(cd lib && python3 -m unittest test_ceiling)`, `node k6/lib/test-api.mjs`, `node k6/lib/test-e3.mjs`.

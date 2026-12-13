@@ -145,6 +145,13 @@ class ShowtimeApiTest extends CoreTestBase {
     }
 
     @Test
+    void copyWithoutDatesIs400NotServerError() {
+        var r = http.post("/api/v1/core/admin/showtimes/copy", Map.of("cinemaId", cinema), TestHttp.bearer(tenant.ownerToken()));
+        assertThat(r.status()).isEqualTo(400);
+        assertThat(r.text("code")).isEqualTo("VALIDATION_FAILED");
+    }
+
+    @Test
     void openWithZeroPriceIsRejected() {
         var created = http.post("/api/v1/core/admin/showtimes", Map.of("roomId", room, "movieId", movie128,
                 "startsAt", "2030-12-12T19:30:00+07:00", "format", "2D", "language", "SUB", "prices", Map.of("COUPLE", 0)),
