@@ -1,0 +1,12 @@
+17:06:13 54f7f86667-2kjc5 cur=282 peak=285 anon=271 heapCommit=65 heapUsed=47 nonheap=103 direct=0 threads=38 rosetta=0
+17:06:13 54f7f86667-65kx5 cur=259 peak=262 anon=253 heapCommit=63 heapUsed=41 nonheap=103 direct=0 threads=39 rosetta=0
+17:06:13 54f7f86667-fcvsr cur=314 peak=325 anon=278 heapCommit=65 heapUsed=47 nonheap=104 direct=0 threads=37 rosetta=0
+17:06:13 54f7f86667-hw5nb cur=336 peak=341 anon=292 heapCommit=64 heapUsed=39 nonheap=102 direct=0 threads=39 rosetta=0
+17:06:18 54f7f86667-2kjc5 cur=382 peak=385 anon=363 heapCommit=133 heapUsed=109 nonheap=118 direct=1 threads=43 rosetta=0
+17:06:18 54f7f86667-65kx5 cur=354 peak=359 anon=351 heapCommit=120 heapUsed=94 nonheap=119 direct=1 threads=49 rosetta=0
+17:06:18 54f7f86667-fcvsr cur=425 peak=431 anon=384 heapCommit=115 heapUsed=90 nonheap=123 direct=1 threads=52 rosetta=0
+17:06:18 54f7f86667-hw5nb cur=447 peak=451 anon=394 heapCommit=119 heapUsed=91 nonheap=121 direct=1 threads=47 rosetta=0
+17:06:25 54f7f86667-2kjc5 cur=415 peak=419 anon=394 heapCommit=133 heapUsed=104 nonheap=123 direct=1 threads=52 rosetta=0
+17:06:25 54f7f86667-65kx5 cur=367 peak=372 anon=361 heapCommit=120 heapUsed=83 nonheap=121 direct=1 threads=47 rosetta=0
+17:06:25 54f7f86667-fcvsr cur=426 peak=431 anon=385 heapCommit=115 heapUsed=78 nonheap=123 direct=1 threads=51 rosetta=0
+17:06:25 54f7f86667-hw5nb cur=451 peak=457 anon=398 heapCommit=119 heapUsed=78 nonheap=121 direct=1 threads=46 rosetta=0
