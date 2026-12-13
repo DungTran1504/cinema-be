@@ -49,7 +49,8 @@
                         <from><image>eclipse-temurin:21-jre</image></from>
                         <to><image>cinema/${project.artifactId}:dev</image></to>
                         <container>
-                            <jvmFlags><jvmFlag>-XX:MaxRAMPercentage=75</jvmFlag></jvmFlags>
+                            <!-- Heap 50%: ngoài heap (metaspace, code cache, native) đo được ~320 MB dưới tải E2 (13/12). -->
+                            <jvmFlags><jvmFlag>-XX:MaxRAMPercentage=50</jvmFlag></jvmFlags>
                             <ports><port>8080</port></ports>
                         </container>
                     </configuration>

@@ -163,7 +163,7 @@ Chi tiết ở §10. Có schema riêng trong cùng cụm Postgres.
 - Spring Boot bản ổn định mới nhất, Java 21+ LTS, bật virtual threads.
 - Mỗi service một schema Postgres riêng, **không service nào đọc schema của service khác**.
 - Flyway chạy migration lúc khởi động. Quy tắc deploy không gián đoạn: thay đổi schema theo kiểu mở rộng trước – thu hẹp sau (không xóa/đổi tên cột trong cùng bản phát hành với code dùng nó).
-- Image build bằng Jib (không cần Dockerfile), giới hạn RAM ~512–640 Mi mỗi pod, `MaxRAMPercentage≈75`.
+- Image build bằng Jib (không cần Dockerfile), giới hạn RAM 768 Mi mỗi pod, `MaxRAMPercentage=50` *(13/12, sau E2: ngoài heap đo được ~320 MB — metaspace + code cache ~143 MB, native ~175 MB — nên heap 75% của 640 Mi có thể vượt giới hạn và bị OOMKilled; heap 384 MB gấp ~3 lần heap dùng lúc đỉnh)*.
 - Tắt êm: `server.shutdown=graceful`, `preStop` chờ vài giây để Traefik bỏ pod khỏi danh sách trước khi tắt.
 - Log JSON, luôn có `tenant`, `showtimeId`, `holdId`, `orderId` khi có.
 
