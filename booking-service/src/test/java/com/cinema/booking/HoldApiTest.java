@@ -56,6 +56,13 @@ class HoldApiTest extends BookingTestBase {
     }
 
     @Test
+    void takenSeatOfOtherTenantShowtimeIsStillNotFound() {
+        holdOnline(t, st, st.seat(1));
+        var e = holdOnline(tenant(), st, st.seat(1));
+        assertThat(e.status()).isEqualTo(404);
+    }
+
+    @Test
     void ninthSeatExceedsMax() {
         var h = holdOnline(t, st, st.seat(1), st.seat(2), st.seat(3), st.seat(4), st.seat(5), st.seat(6), st.seat(7), st.seat(8));
         assertThat(h.status()).isEqualTo(201);
