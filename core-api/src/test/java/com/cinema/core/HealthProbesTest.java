@@ -6,13 +6,13 @@ import com.cinema.core.support.CoreTestBase;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
-/** Readiness cho k8s phải gồm kết nối DB (spec §13). */
+/** Readiness không gồm DB: DB dùng chung cho mọi pod, rút pod khi pool bận hay DB mất chỉ làm sập cả Service (E1). */
 class HealthProbesTest extends CoreTestBase {
 
     @Test
-    void readinessIncludesDatabase() {
+    void readinessDoesNotIncludeDatabase() {
         var r = http.get("/actuator/health/readiness", Map.of());
         assertThat(r.status()).isEqualTo(200);
-        assertThat(r.body().path("components").path("db").path("status").asString()).isEqualTo("UP");
+        assertThat(r.body().path("components").has("db")).isFalse();
     }
 }

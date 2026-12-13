@@ -30,8 +30,8 @@ management:
         enabled: true
       group:
         readiness:
-          # Không gồm Redis: mất Redis không được rút pod khỏi Service.
-          include: readinessState,db
+          # Không gồm DB/Redis: dùng chung cho mọi pod, pool bận hay mất kết nối mà rút pod chỉ làm sập cả Service (E1).
+          include: readinessState
           show-components: always
 
 logging:
