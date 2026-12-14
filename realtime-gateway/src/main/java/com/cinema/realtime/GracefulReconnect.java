@@ -8,7 +8,6 @@ import org.springframework.context.SmartLifecycle;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
-import org.springframework.web.socket.handler.ConcurrentWebSocketSessionDecorator;
 
 /** Khi pod tắt: báo client nối lại (sang pod khác) rồi đóng với mã 1012. Chạy trước khi web server dừng. */
 public class GracefulReconnect implements SmartLifecycle {
@@ -41,7 +40,7 @@ public class GracefulReconnect implements SmartLifecycle {
         // Luồng khác đang gửi thì tin nằm trong bộ đệm của decorator; đóng ngay sẽ bỏ mất tin.
         long deadline = System.nanoTime() + FLUSH_WAIT.toNanos();
         for (WebSocketSession s : all) {
-            while (sending(s) && System.nanoTime() < deadline) {
+            while (busy(s) && System.nanoTime() < deadline) {
                 try {
                     Thread.sleep(10);
                 } catch (InterruptedException e) {
@@ -59,8 +58,8 @@ public class GracefulReconnect implements SmartLifecycle {
         }
     }
 
-    private static boolean sending(WebSocketSession s) {
-        return s instanceof ConcurrentWebSocketSessionDecorator d && (d.getBufferSize() > 0 || d.getTimeSinceSendStarted() > 0);
+    static boolean busy(WebSocketSession s) {
+        return s instanceof TrackedSession t && !t.idle();
     }
 
     @Override

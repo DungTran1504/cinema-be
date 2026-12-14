@@ -10,13 +10,13 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.PingMessage;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketMessage;
 import org.springframework.web.socket.WebSocketSession;
-import org.springframework.web.socket.handler.ConcurrentWebSocketSessionDecorator;
 
 class GracefulReconnectTest {
 
@@ -40,7 +40,7 @@ class GracefulReconnectTest {
             return null;
         }).when(raw).sendMessage(any());
         doAnswer(inv -> events.add("close:" + ((CloseStatus) inv.getArgument(0)).getCode())).when(raw).close(any(CloseStatus.class));
-        var session = new ConcurrentWebSocketSessionDecorator(raw, 5_000, 512 * 1024);
+        var session = new TrackedSession(raw, 5_000, 512 * 1024);
 
         // Luồng ping đang giữ quyền gửi của phiên đúng lúc pod tắt.
         var pinger = new Thread(() -> {
@@ -65,5 +65,35 @@ class GracefulReconnectTest {
         pinger.join(5_000);
 
         assertThat(events).containsSubsequence("text:" + Messages.simple("reconnect"), "close:1012");
+    }
+
+    @RepeatedTest(20)
+    void sessionIsBusyFromTheMomentAnotherThreadStartsSending() throws Exception {
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        WebSocketSession raw = mock(WebSocketSession.class);
+        when(raw.getId()).thenReturn("s1");
+        when(raw.isOpen()).thenReturn(true);
+        doAnswer(inv -> {
+            entered.countDown();
+            release.await(5, TimeUnit.SECONDS);
+            return null;
+        }).when(raw).sendMessage(any());
+        var session = new TrackedSession(raw, 5_000, 512 * 1024);
+        var sender = new Thread(() -> {
+            try {
+                session.sendMessage(new TextMessage("x"));
+            } catch (Exception ignored) {
+                // không xảy ra với phiên giả
+            }
+        });
+        sender.start();
+        assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
+
+        // Vừa bắt đầu gửi (cùng mili-giây) vẫn phải tính là đang bận, nếu không stop() đóng phiên trước tin reconnect.
+        assertThat(GracefulReconnect.busy(session)).isTrue();
+        release.countDown();
+        sender.join(5_000);
+        assertThat(GracefulReconnect.busy(session)).isFalse();
     }
 }
