@@ -12,7 +12,6 @@ import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.PingMessage;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
-import org.springframework.web.socket.handler.ConcurrentWebSocketSessionDecorator;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 import tools.jackson.databind.JsonNode;
 
@@ -51,7 +50,7 @@ public class SeatSocketHandler extends TextWebSocketHandler {
             }
             session.getAttributes().put(SLOT_ATTRIBUTE, Boolean.TRUE);
         }
-        sessions.put(session.getId(), new ConcurrentWebSocketSessionDecorator(session, 5_000, 512 * 1024));
+        sessions.put(session.getId(), new TrackedSession(session, 5_000, 512 * 1024));
     }
 
     @Override

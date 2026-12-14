@@ -237,6 +237,11 @@ class SeatSocketTest {
             redis.convertAndSend("seat:" + st1, msg);
             assertThat(c.next().path("type").asString()).isEqualTo("delta");
         }
+        // Listener ghi độ trễ sau khi gửi xong, nên client có thể nhận tin trước lúc ghi.
+        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(2);
+        while (timer.count() == countBefore && System.nanoTime() < deadline) {
+            Thread.sleep(10);
+        }
         assertThat(timer.count() - countBefore).isEqualTo(1);
         assertThat(timer.totalTime(java.util.concurrent.TimeUnit.MILLISECONDS) - totalBefore).isGreaterThanOrEqualTo(50.0);
     }

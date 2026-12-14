@@ -52,7 +52,17 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-          cache: maven
+      # Mỗi job một khoá cache: job xong trước không chiếm khoá bằng cache thiếu thư viện của job khác (Maven Central trả 429).
+      # pom đổi ⇒ lấy cache gần nhất của chính job đó thay vì tải lại từ đầu.
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.m2/wrapper
+          key: maven-lint-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties') }}
+          restore-keys: |
+            maven-lint-
+            maven-
       - run: ./mvnw -B -q checkstyle:check
 
   test:
@@ -68,7 +78,16 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-          cache: maven
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.m2/wrapper
+          key: maven-test-${{ matrix.service }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties') }}
+          restore-keys: |
+            maven-test-${{ matrix.service }}-
+            maven-test-
+            maven-
       - run: ./mvnw -B -q -pl ${{ matrix.service }} -am verify
 
   image:
@@ -87,7 +106,16 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-          cache: maven
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.m2/wrapper
+          key: maven-image-${{ matrix.service }}-${{ hashFiles('**/pom.xml', '.mvn/wrapper/maven-wrapper.properties') }}
+          restore-keys: |
+            maven-image-${{ matrix.service }}-
+            maven-test-${{ matrix.service }}-
+            maven-
       - name: Build và đẩy image đa kiến trúc lên GHCR
         env:
           SERVICE: ${{ matrix.service }}
@@ -96,7 +124,8 @@ jobs:
         run: |
           OWNER=${GITHUB_REPOSITORY_OWNER,,}
           TAG=${GITHUB_SHA::12}
-          ./mvnw -B -q -pl "$SERVICE" -am -DskipTests package jib:build \
+          # Tên đầy đủ: tên tắt "jib" buộc Maven tra metadata trên Central (từng hỏng vì 429).
+          ./mvnw -B -q -pl "$SERVICE" -am -DskipTests package com.google.cloud.tools:jib-maven-plugin:build \
             -Djib.to.image="ghcr.io/$OWNER/cinema-$SERVICE:$TAG" \
             -Djib.from.platforms=linux/amd64,linux/arm64 \
             -Djib.to.auth.username="$REGISTRY_USER" \
