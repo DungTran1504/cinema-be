@@ -3,7 +3,7 @@
 import { check, sleep } from 'k6';
 import exec from 'k6/execution';
 import { Counter } from 'k6/metrics';
-import { hold, createOrder, release, simulate, seats, pick } from './lib/api.js';
+import { hold, createOrder, release, simulate, seats, freeOf, canBuy, pick } from './lib/api.js';
 import { observe } from './lib/observer.js';
 
 const seed = JSON.parse(open(__ENV.SEED));
@@ -35,7 +35,7 @@ function phase() {
 export function online() {
   const tags = { phase: phase() };
   const map = seats(seed);
-  const free = map ? map.seats.filter((s) => s.status === 'AVAILABLE').map((s) => s.seatId) : [];
+  const free = freeOf(map);
   if (free.length === 0) {
     sleep(1);
     return;
@@ -43,7 +43,7 @@ export function online() {
   const h = hold(seed, pick(free, 1 + Math.floor(Math.random() * 2)), null, tags);
   check(h.res, { 'giữ ghế: 201 hoặc 409': (r) => r.status === 201 || r.status === 409 }, tags);
   if (h.res.status === 201) {
-    if (Math.random() < 0.7) {
+    if (canBuy(map, free) && Math.random() < 0.7) {
       const o = createOrder(seed, h.body, tags);
       if (check(o.res, { 'tạo đơn: 201': (r) => r.status === 201 }, tags)) simulate(o.body.paymentId, 'success', tags);
     } else {

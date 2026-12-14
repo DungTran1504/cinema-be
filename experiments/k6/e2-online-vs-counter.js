@@ -4,10 +4,12 @@ import exec from 'k6/execution';
 import { Counter, Trend } from 'k6/metrics';
 import { setInterval, clearInterval, setTimeout } from 'k6/timers';
 import { WebSocket } from 'k6/websockets';
-import { wsBase, host, hold, createOrder, release, simulate, counterOrder, seats, pick } from './lib/api.js';
+import { wsBase, host, hold, createOrder, release, simulate, counterOrder, seats, freeOf, canBuy, pick } from './lib/api.js';
 
 const seed = JSON.parse(open(__ENV.SEED));
 const DURATION_S = 180;
+// Mỗi thu ngân bán một lượt mỗi 10 giây: nửa phòng lớn (108 ghế) đủ bán quanh 3 phút.
+const CASHIER_EVERY_S = 10;
 const counterSales = new Counter('counter_sales');
 const counterVisible = new Trend('counter_visible_ms', true);
 
@@ -25,13 +27,9 @@ export const options = {
   },
 };
 
-function freeSeats() {
-  const map = seats(seed);
-  return map ? map.seats.filter((s) => s.status === 'AVAILABLE').map((s) => s.seatId) : [];
-}
-
 export function online() {
-  const free = freeSeats();
+  const map = seats(seed);
+  const free = freeOf(map);
   if (free.length === 0) {
     sleep(1);
     return;
@@ -39,7 +37,7 @@ export function online() {
   const h = hold(seed, pick(free, 1 + Math.floor(Math.random() * 3)));
   check(h.res, { 'giữ ghế: 201 hoặc 409': (r) => r.status === 201 || r.status === 409 });
   if (h.res.status === 201) {
-    if (Math.random() < 0.7) {
+    if (canBuy(map, free) && Math.random() < 0.7) {
       const o = createOrder(seed, h.body);
       if (check(o.res, { 'tạo đơn: 201': (r) => r.status === 201 })) simulate(o.body.paymentId, 'success');
     } else {
@@ -54,20 +52,21 @@ export function cashier() {
   const token = seed.cashiers[(exec.vu.idInTest - 1) % seed.cashiers.length].token;
   const sentAt = {};
   const ws = new WebSocket(`${wsBase()}/ws`, null, { headers: { Host: host(seed) } });
+  let timer = null;
+  const sell = () => {
+    const free = freeOf(seats(seed));
+    if (free.length === 0) return;
+    const h = hold(seed, pick(free, 1 + Math.floor(Math.random() * 2)), token);
+    if (h.res.status !== 201) return;
+    const t0 = Date.now();
+    const c = counterOrder(seed, token, h.body.holdId);
+    if (check(c.res, { 'bán tại quầy: 201': (r) => r.status === 201 })) {
+      counterSales.add(1);
+      h.body.seatIds.forEach((id) => { sentAt[id] = t0; });
+    }
+  };
   ws.onopen = () => {
     ws.send(JSON.stringify({ type: 'subscribe', showtimeId: seed.showtimeId }));
-    const timer = setInterval(() => {
-      const free = freeSeats();
-      if (free.length === 0) return;
-      const h = hold(seed, pick(free, 1 + Math.floor(Math.random() * 2)), token);
-      if (h.res.status !== 201) return;
-      const t0 = Date.now();
-      const c = counterOrder(seed, token, h.body.holdId);
-      if (check(c.res, { 'bán tại quầy: 201': (r) => r.status === 201 })) {
-        counterSales.add(1);
-        h.body.seatIds.forEach((id) => { sentAt[id] = t0; });
-      }
-    }, 3000);
     setTimeout(() => {
       clearInterval(timer);
       ws.close();
@@ -75,6 +74,12 @@ export function cashier() {
   };
   ws.onmessage = (e) => {
     const m = JSON.parse(e.data);
+    // Bán ngay khi đã nhận snapshot (đăng ký xong), sau đó đều đặn.
+    if (m.type === 'snapshot' && timer === null) {
+      sell();
+      timer = setInterval(sell, CASHIER_EVERY_S * 1000);
+      return;
+    }
     if (m.type !== 'delta') return;
     m.changes.forEach((c) => {
       if (c.status === 'SOLD' && sentAt[c.seatId] !== undefined) {

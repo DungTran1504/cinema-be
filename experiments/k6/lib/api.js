@@ -122,6 +122,15 @@ export function seats(seed) {
   return res.status === 200 ? body(res) : null;
 }
 
+export function freeOf(map) {
+  return map ? map.seats.filter((s) => s.status === 'AVAILABLE').map((s) => s.seatId) : [];
+}
+
+// Khách chỉ mua khi phòng còn ≥ nửa ghế trống, dưới mức đó giữ rồi nhả: ghế đổi trạng thái suốt thí nghiệm.
+export function canBuy(map, free) {
+  return free.length * 2 >= map.seats.length;
+}
+
 export function pick(list, n) {
   const copy = list.slice();
   for (let i = copy.length - 1; i > 0; i--) {

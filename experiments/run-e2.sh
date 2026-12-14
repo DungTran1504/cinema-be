@@ -7,7 +7,7 @@ TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 reasons=()
 
 "$EXP/lib/check-invariants.sh" --save-restarts "$TMP/restarts"
-"$EXP/lib/seed.sh" --room small --cashiers 5 > "$TMP/seed.json"
+"$EXP/lib/seed.sh" --room big --cashiers 5 > "$TMP/seed.json"
 SHOW=$(jq -r .showtimeId "$TMP/seed.json")
 
 # Ghi số bản HPA mỗi 10 giây trong lúc tải (spec §13: tự scale).
