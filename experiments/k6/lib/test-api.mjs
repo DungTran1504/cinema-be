@@ -28,3 +28,16 @@ for (const [env, want] of [[{}, '10s'], [{ HTTP_TIMEOUT: '3s' }, '3s']]) {
   calls.forEach((p, i) => assert.equal(p.timeout, want, `request #${i} thiếu timeout ${want}`));
   console.log(`OK   8 request đều có timeout ${want}`);
 }
+
+// E2/E9: khách chỉ mua khi phòng còn ≥ nửa ghế trống (để ghế đổi trạng thái suốt thí nghiệm).
+{
+  const { api } = await load({});
+  const room = (free, total) => ({ seats: Array.from({ length: total }, (_, i) => ({ seatId: `s${i}`, status: i < free ? 'AVAILABLE' : 'SOLD' })) });
+  assert.deepEqual(api.freeOf(room(2, 4)), ['s0', 's1']);
+  assert.deepEqual(api.freeOf(null), []);
+  const can = (free, total) => api.canBuy(room(free, total), api.freeOf(room(free, total)));
+  assert.equal(can(108, 216), true);
+  assert.equal(can(107, 216), false);
+  assert.equal(can(216, 216), true);
+  console.log('OK   canBuy: mua khi còn ≥ nửa phòng (108/216 mua, 107/216 không)');
+}
