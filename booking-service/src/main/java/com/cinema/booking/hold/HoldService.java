@@ -55,6 +55,7 @@ public class HoldService {
         List<UUID> seats = distinct(seatIds);
         Instant now = clock.instant();
         LogFields.put(LogFields.SHOWTIME, showtimeId);
+        rejectTaken(showtimeId, seats, now);
         lockForSale(showtimeId, now, tenant, owner);
         if (seats.size() > tenant.maxSeatsPerHold()) {
             throw maxExceeded(tenant);
@@ -201,10 +202,27 @@ public class HoldService {
                 .params(heldBy.name(), holdId, Sql.ts(expires), Sql.ts(now), showtimeId, seats.toArray(UUID[]::new), Sql.ts(now))
                 .query(UUID.class).list();
         if (taken.size() != seats.size()) {
-            List<String> missing = seats.stream().filter(s -> !taken.contains(s)).map(UUID::toString).toList();
-            count("conflict");
-            throw new ApiException(HttpStatus.CONFLICT, "SEAT_UNAVAILABLE", "Ghế vừa có người khác chọn", Map.of("seatIds", missing));
+            throw seatUnavailable(seats.stream().filter(s -> !taken.contains(s)).toList());
         }
+    }
+
+    /** Đọc không khóa: ghế đã có người giữ ⇒ 409 ngay, khỏi xếp hàng chờ khóa suất (E1). Lọt qua thì take() kiểm lại dưới khóa. */
+    private void rejectTaken(UUID showtimeId, List<UUID> seats, Instant now) {
+        List<UUID> taken = jdbc.sql("""
+                        select seat_id from seat_inventory
+                         where showtime_id = ? and seat_id = any(?)
+                           and not (status = 'AVAILABLE' or (status = 'HELD' and hold_expires_at < ?))""")
+                .params(showtimeId, seats.toArray(UUID[]::new), Sql.ts(now))
+                .query(UUID.class).list();
+        if (!taken.isEmpty()) {
+            throw seatUnavailable(seats.stream().filter(taken::contains).toList());
+        }
+    }
+
+    private ApiException seatUnavailable(List<UUID> seats) {
+        count("conflict");
+        return new ApiException(HttpStatus.CONFLICT, "SEAT_UNAVAILABLE", "Ghế vừa có người khác chọn",
+                Map.of("seatIds", seats.stream().map(UUID::toString).toList()));
     }
 
     private List<UUID> free(UUID showtimeId, String where, Object... params) {
