@@ -1,0 +1,165 @@
+{
+    "metrics": {
+        "vus": {
+            "value": 4,
+            "min": 4,
+            "max": 1000
+        },
+        "http_req_duration": {
+            "p(95)": 9996.645,
+            "avg": 8501.532603996351,
+            "min": 6.475,
+            "med": 9414.536,
+            "max": 10000.04,
+            "p(90)": 9990.954
+        },
+        "http_req_receiving": {
+            "med": 0.101,
+            "max": 146.747,
+            "p(90)": 2.242,
+            "p(95)": 4.068,
+            "avg": 1.8888755676657585,
+            "min": 0
+        },
+        "iterations": {
+            "count": 1000,
+            "rate": 58.20424311260461
+        },
+        "http_429": {
+            "count": 0,
+            "rate": 0,
+            "thresholds": {
+                "count==0": false
+            }
+        },
+        "http_req_tls_handshaking": {
+            "p(90)": 0,
+            "p(95)": 0,
+            "avg": 0,
+            "min": 0,
+            "med": 0,
+            "max": 0
+        },
+        "http_req_failed": {
+            "passes": 985,
+            "fails": 116,
+            "value": 0.8946412352406903
+        },
+        "http_req_sending": {
+            "avg": 0.5269954586739327,
+            "min": 0.002,
+            "med": 0.142,
+            "max": 15.731,
+            "p(90)": 1.232,
+            "p(95)": 1.53
+        },
+        "http_reqs": {
+            "count": 1101,
+            "rate": 64.08287166697767
+        },
+        "http_req_waiting": {
+            "max": 9999.983,
+            "p(90)": 9990.249,
+            "p(95)": 9996.427,
+            "avg": 8499.11673297003,
+            "min": 6.392,
+            "med": 9412.599
+        },
+        "http_5xx": {
+            "rate": 0,
+            "count": 0,
+            "thresholds": {
+                "count==0": false
+            }
+        },
+        "data_sent": {
+            "count": 348692,
+            "rate": 20295.353939420325
+        },
+        "checks": {
+            "passes": 630,
+            "fails": 415,
+            "thresholds": {
+                "rate>0.99": true
+            },
+            "value": 0.6028708133971292
+        },
+        "iteration_duration": {
+            "avg": 9399.573702328997,
+            "min": 5695.4835,
+            "med": 9675.0866255,
+            "max": 17178.314667,
+            "p(90)": 10001.0296208,
+            "p(95)": 10001.8392524
+        },
+        "vus_max": {
+            "value": 1000,
+            "min": 1000,
+            "max": 1000
+        },
+        "http_req_duration{expected_response:true}": {
+            "avg": 1922.0821896551736,
+            "min": 6.475,
+            "med": 75.572,
+            "max": 8682.219,
+            "p(90)": 7510.878000000001,
+            "p(95)": 8115.63525
+        },
+        "http_req_connecting": {
+            "max": 96.651,
+            "p(90)": 61.165,
+            "p(95)": 62.151,
+            "avg": 19.71234968210717,
+            "min": 0,
+            "med": 12.789
+        },
+        "http_req_blocked": {
+            "avg": 19.83445322434155,
+            "min": 0.002,
+            "med": 12.898,
+            "max": 96.688,
+            "p(90)": 61.177,
+            "p(95)": 62.225
+        },
+        "data_received": {
+            "count": 377506,
+            "rate": 21972.451000466914
+        }
+    },
+    "root_group": {
+        "name": "",
+        "path": "",
+        "id": "d41d8cd98f00b204e9800998ecf8427e",
+        "groups": {},
+        "checks": {
+            "giữ ghế: 201 hoặc 409": {
+                "fails": 415,
+                "name": "giữ ghế: 201 hoặc 409",
+                "path": "::giữ ghế: 201 hoặc 409",
+                "id": "7c4de578deb6dcbfb954eed629abf16a",
+                "passes": 585
+            },
+            "tạo đơn: 201": {
+                "name": "tạo đơn: 201",
+                "path": "::tạo đơn: 201",
+                "id": "dcd20488e3dcd2a120a5bf7a61938924",
+                "passes": 15,
+                "fails": 0
+            },
+            "thanh toán giả lập: 200": {
+                "fails": 0,
+                "name": "thanh toán giả lập: 200",
+                "path": "::thanh toán giả lập: 200",
+                "id": "2db208fa3a6a4a90db58b9a1246b857c",
+                "passes": 15
+            },
+            "đơn PAID": {
+                "name": "đơn PAID",
+                "path": "::đơn PAID",
+                "id": "ed1f16370c949d09d0f1385f2c7f8769",
+                "passes": 15,
+                "fails": 0
+            }
+        }
+    }
+}
