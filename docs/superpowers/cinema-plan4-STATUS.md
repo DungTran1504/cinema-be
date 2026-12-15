@@ -1,6 +1,6 @@
 # Kế hoạch 4 (bản 2) — trạng thái
 
-Cập nhật: 14/12/2026. Kế hoạch: `plans/2026-12-07-cinema-cicd-gitops-k3d.md`. Ledger chi tiết: `cinema-be/.superpowers/sdd/2026-12-07-cinema-cicd-gitops-k3d/progress.md`.
+Cập nhật: 15/12/2026. Kế hoạch: `plans/2026-12-07-cinema-cicd-gitops-k3d.md`. Ledger chi tiết: `cinema-be/.superpowers/sdd/2026-12-07-cinema-cicd-gitops-k3d/progress.md`.
 
 Tài liệu (spec, kế hoạch, STATUS) nằm trong repo `cinema-be` ở `cinema-be/docs/` (chuyển từ `cinema-booking/docs/` ngày 08/12); báo cáo thí nghiệm ghi vào `cinema-be/docs/experiments/`.
 
@@ -20,7 +20,7 @@ Máy: Mac ARM, Docker Desktop 10 CPU / ~11,7 GB. Công cụ: k3d 5.9.0, kubectl 
 | Task 11 — E7 | PASS, xem `docs/experiments/E7.md` |
 | Task 12 — E8 | PASS, xem `docs/experiments/E8.md` |
 | Task 13 — E9 | PASS, xem `docs/experiments/E9.md` |
-| Task 8 | **chưa làm** (người dùng chọn để sau): runner tự host nhãn `cinema-k3d` và token đọc GHCR |
+| Task 8 | **chuyển sang GCP** (15/12, người dùng chọn): kiểm workflow deploy bằng runner trên node-1 ở kế hoạch 5 (xem `cinema-plan5-STATUS.md` bước 3). Không cần token đọc GHCR: 4 gói image đã public, kéo ẩn danh được. Repo đã bật "duyệt workflow từ mọi người ngoài" |
 
 Lỗi tìm ra khi chạy kiểm, mỗi lỗi một PR (base `main`):
 
@@ -87,5 +87,7 @@ cinema-infra/scripts/check-tools.sh
 Mỗi thí nghiệm viết báo cáo `docs/experiments/E<n>.md`.
 
 ### 3. Task 8 — cần GitHub của người dùng
+
+> 15/12: không chạy trên k3d nữa, chuyển sang cụm GCP (`cinema-plan5-STATUS.md` bước 3). Đoạn dưới giữ lại để tham khảo.
 
 Repo đã có trên GitHub (`DungTran1504/cinema-be`, `DungTran1504/cinema-infra`, 08/12). Còn: cài runner tự host (nhãn `cinema-k3d`) trên máy chạy k3d; tạo token đọc GHCR rồi chạy `GHCR_USER=… GHCR_TOKEN=… cinema-infra/scripts/ghcr-secret.sh`. Kiểm: CI xanh, image đa kiến trúc trên GHCR, Actions → deploy → Run workflow (env `k3d`, tick service) chạy trên runner, điền tag cũ để quay về, deploy hỏng tự quay về.
