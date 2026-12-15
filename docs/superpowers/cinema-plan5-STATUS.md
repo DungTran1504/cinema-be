@@ -1,6 +1,6 @@
 # Kế hoạch 5 — trạng thái
 
-Cập nhật: 08/12/2026. Kế hoạch: `plans/2026-12-08-cinema-gcp-cluster.md`. Ledger: `cinema-be/.superpowers/sdd/2026-12-08-cinema-gcp-cluster/progress.md`. Sổ tay: `cinema-infra/gcp/RUNBOOK.md`.
+Cập nhật: 15/12/2026. Kế hoạch: `plans/2026-12-08-cinema-gcp-cluster.md`. Ledger: `cinema-be/.superpowers/sdd/2026-12-08-cinema-gcp-cluster/progress.md`. Sổ tay: `cinema-infra/gcp/RUNBOOK.md`.
 
 Tài liệu (spec, kế hoạch, STATUS) nằm trong repo `cinema-be` ở `cinema-be/docs/` (chuyển từ `cinema-booking/docs/` ngày 08/12); báo cáo thí nghiệm ghi vào `cinema-be/docs/experiments/`.
 
@@ -29,5 +29,10 @@ Tài liệu (spec, kế hoạch, STATUS) nằm trong repo `cinema-be` ở `cinem
 1. Người dùng: cài `gcloud`, đăng nhập, chọn project, kiểm hạn mức vCPU; mua tên miền + Cloudflare + R2 theo `cinema-infra/gcp/CLOUDFLARE.md`; điền `secrets/gcp.env`.
 2. `cinema-infra/gcp/up.sh` → kiểm theo RUNBOOK mục 1.
 3. Runner GCP (`gcp/runner-install.sh`) → Actions → deploy → Run workflow (env `gcp`, tick 4 service).
+   Gồm luôn các bước kiểm của Task 8 kế hoạch 4 (chuyển sang đây ngày 15/12):
+   - Job deploy chạy trên runner, `helm -n cinema list` có 4 release dùng image `ghcr.io/dungtran1504/…:<tag>`, `smoke` PASS.
+   - Run workflow chỉ tick `payment-mock`, điền tag cũ ⇒ pod quay về tag đó.
+   - Deploy hỏng: `IMAGE_REGISTRY=ghcr.io/dungtran1504 deploy/deploy.sh payment-mock khong-ton-tai gcp` ⇒ thoát ≠ 0, `helm history` có dòng quay về, smoke vẫn PASS.
+   - Không cần token GHCR (4 gói image public). Repo đã bật duyệt workflow từ mọi người ngoài, vì runner tự host trên repo public.
 4. Thí nghiệm `TARGET=gcp`: E4 → E6 → E3 → E5 → E10, rồi E1, E7; báo cáo `docs/experiments/E<n>.md`.
 5. Xong thí nghiệm: tắt VM; trước 12/02/2027 dọn theo RUNBOOK mục 5.
