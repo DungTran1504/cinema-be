@@ -57,8 +57,13 @@ if [ -f "$SECRETS" ]; then
     # Chỉ so khóa mang tính bí mật (tên đăng nhập, email quản trị không tính).
     case $key in password|*PASSWORD*|*TOKEN*|*SECRET*) ;; *) continue ;; esac
     [ "${val#@}" != "$val" ] && continue
+    # Giá trị rỗng khớp mọi chuỗi ⇒ báo rò nhầm.
+    [ -n "$val" ] || continue
     grep -qF -- "$val" <<< "$B$R$C$P" && leak=1
   done < "$SECRETS"
+  check "không bản render nào chứa giá trị bí mật" '[ $leak = 0 ]'
+else
+  # Không có file thì không kiểm được: báo bỏ qua thay vì OK rỗng.
+  echo "BỎ QUA không bản render nào chứa giá trị bí mật (thiếu $SECRETS)"
 fi
-check "không bản render nào chứa giá trị bí mật" '[ $leak = 0 ]'
 exit $fail
