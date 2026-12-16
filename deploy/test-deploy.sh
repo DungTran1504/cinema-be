@@ -20,6 +20,8 @@ check "Helm 3 ⇒ --atomic" 'grep -q -- "--atomic" <<< "$A3" && ! grep -q -- "--
 check "Helm 4 ⇒ --force-conflicts (sửa tay trong cụm không chặn deploy)" 'grep -q -- "--force-conflicts" <<< "$A4"'
 check "Helm 3 ⇒ không --force-conflicts (Helm 3 không có cờ này)" '! grep -q -- "--force-conflicts" <<< "$A3"'
 check "ghim --kube-context k3d-cinema" 'grep -q -- "--kube-context k3d-cinema" <<< "$A4"'
+rm -f "$TMP/args"; PATH="$TMP:$PATH" FAKE_HELM_VERSION=v4.3.3 ARGS_FILE="$TMP/args" KUBE_CONTEXT=cinema-gcp bash "$D/deploy.sh" booking-service abc123 k3d >/dev/null 2>&1; rc=$?
+check "env k3d mà KUBE_CONTEXT=cinema-gcp sót trong shell ⇒ dừng, không deploy lên GCP" '[ "$rc" != 0 ] && [ ! -f "$TMP/args" ]'
 check "image từ GHCR, owner viết thường" 'grep -q "image.repository=ghcr.io/owner/cinema-booking-service" <<< "$A4"'
 check "đường dev dùng image local" 'grep -q "image.repository=cinema/booking-service" <<< "$A3"'
 # SKIP_IF_OLDER=1 (deploy "bản mới nhất"): không ghi đè bản mới hơn đang chạy. Không bật: chỉ định tag cũ = quay về chủ động.
