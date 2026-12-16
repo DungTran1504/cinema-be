@@ -5,7 +5,11 @@ set -euo pipefail
 svc=${1:?service}; tag=${2:?tag}; env=${3:?env}; shift 3
 D=$(cd "$(dirname "$0")" && pwd)
 case $env in
-  k3d) ctx=${KUBE_CONTEXT:-k3d-cinema} ;;
+  # Cụm k3d luôn là k3d-cinema; KUBE_CONTEXT khác (vd cinema-gcp còn sót trong shell) ⇒ dừng thay vì deploy nhầm cụm.
+  k3d)
+    ctx=k3d-cinema
+    [ -z "${KUBE_CONTEXT:-}" ] || [ "$KUBE_CONTEXT" = "$ctx" ] || { echo "KUBE_CONTEXT=$KUBE_CONTEXT không phải cụm k3d ($ctx)" >&2; exit 2; }
+    ;;
   *) ctx=${KUBE_CONTEXT:?cần KUBE_CONTEXT cho môi trường $env} ;;
 esac
 if [ -n "${IMAGE_REGISTRY:-}" ]; then

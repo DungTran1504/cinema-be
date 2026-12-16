@@ -6,7 +6,7 @@ TARGET=${TARGET:-k3d}
 
 case $TARGET in
   k3d)
-    export KUBE_CONTEXT=${KUBE_CONTEXT:-k3d-cinema}
+    want_ctx=k3d-cinema
     SECRETS="$INFRA/secrets/k3d.env"
     CORE=${CORE:-http://admin.cinema.localhost:8088}
     PAY=${PAY:-http://pay.cinema.localhost:8088}
@@ -15,7 +15,7 @@ case $TARGET in
     export RETURN_URL_TEMPLATE='http://{slug}.cinema.localhost:8088/'
     ;;
   gcp)
-    export KUBE_CONTEXT=${KUBE_CONTEXT:-cinema-gcp}
+    want_ctx=cinema-gcp
     SECRETS="$INFRA/secrets/gcp.env"
     DOMAIN=${DOMAIN:-$(grep -ho 'admin\.[a-z0-9.-]*' "$EXP/../deploy/values/gcp/core-api.yaml" | head -1 | sed 's/^admin\.//')}
     [ -n "$DOMAIN" ] && [ "$DOMAIN" != DOMAIN ] || { echo "chưa chạy cinema-infra/scripts/set-domain.sh" >&2; exit 1; }
@@ -29,6 +29,12 @@ case $TARGET in
   *) echo "TARGET lạ: $TARGET (k3d|gcp)" >&2; exit 2 ;;
 esac
 BOOK=${BOOK:-$CORE}
+# KUBE_CONTEXT còn sót trong shell (vd từ lệnh của cinema-infra) không được kéo thí nghiệm sang cụm khác.
+if [ -n "${KUBE_CONTEXT:-}" ] && [ "$KUBE_CONTEXT" != "$want_ctx" ]; then
+  echo "KUBE_CONTEXT=$KUBE_CONTEXT không khớp TARGET=$TARGET (cần $want_ctx): bỏ biến này hoặc đổi TARGET" >&2
+  exit 2
+fi
+export KUBE_CONTEXT=$want_ctx
 
 # Luôn nhắm đúng cụm của dự án, không phụ thuộc context đang chọn trên máy.
 kubectl() { command kubectl --context "$KUBE_CONTEXT" "$@"; }
