@@ -1,6 +1,6 @@
 # Kế hoạch 5 — trạng thái
 
-Cập nhật: 15/12/2026. Kế hoạch: `plans/2026-12-08-cinema-gcp-cluster.md`. Ledger: `cinema-be/.superpowers/sdd/2026-12-08-cinema-gcp-cluster/progress.md`. Sổ tay: `cinema-infra/gcp/RUNBOOK.md`.
+Cập nhật: 16/12/2026. Kế hoạch: `plans/2026-12-08-cinema-gcp-cluster.md`. Ledger: `cinema-be/.superpowers/sdd/2026-12-08-cinema-gcp-cluster/progress.md`. Sổ tay: `cinema-infra/gcp/RUNBOOK.md`.
 
 Tài liệu (spec, kế hoạch, STATUS) nằm trong repo `cinema-be` ở `cinema-be/docs/` (chuyển từ `cinema-booking/docs/` ngày 08/12); báo cáo thí nghiệm ghi vào `cinema-be/docs/experiments/`.
 
@@ -19,7 +19,17 @@ Tài liệu (spec, kế hoạch, STATUS) nằm trong repo `cinema-be` ở `cinem
 - Reviewer kết luận "Not ready". Đã sửa hết 5 Critical + 12 Important + 3 minor được nâng hạng (M1, M4, M10), mỗi lỗi có test đỏ trước rồi xanh. Chi tiết từng lỗi và quyết định: các dòng `Final:` trong ledger.
   - Critical: C1 IAP tới API 6443, C2 Traefik giữ IP nguồn, C3 seed k6 trên VM4, C4 E4 bỏ nút bị tắt, C5 NetworkPolicy cho Alloy.
   - Important đáng chú ý: E3 không cạn ghế + CPU VM4 quanh điểm gãy + `LIGHT=1` giám sát nhẹ; CI so với lần chạy thành công gần nhất (`scripts/ci/base-sha.sh`) và không để bản cũ ghi đè bản mới; Redis master quay lại nhanh chờ failover; `kubeconfig.sh` thay CA khi dựng lại cụm; E8 có bước đối chứng.
-- 15 minor để lại (M2, M3, M5–M9, M11–M18): danh sách trong ledger (`Final: minor (deferred)`). Nên xem M11 (sao lưu R2) và M3 (bí mật trên argv) trước khi lên cụm.
+- 15 minor để lại (M2, M3, M5–M9, M11–M18): danh sách trong ledger (`Final: minor (deferred)`). Trạng thái 16/12:
+  - **Đã sửa:**
+    - cinema-be#13: M13 (context kube theo `TARGET`, kể cả `deploy.sh`), M15, M16.
+    - cinema-infra#3: M3, M6, M7, M9 (lỗi nằm ở `gcp/tunnel.sh`), M11, M14, M18.
+    - Từ trước: M8 (cinema-be#2, `--force-conflicts`).
+  - **Không phải lỗi:** M2. Helm 4.3.3 giữ đúng chuỗi tag toàn chữ số; Helm 3 chỉ đổi thành số khi giá trị không bắt đầu bằng 0, và số in ra vẫn giữ nguyên các chữ số.
+  - **Còn lại, cần cụm hoặc cần thiết kế:**
+    - M5: node exporter không dùng hostNetwork.
+    - M12: luồng thăm dò ~5 req/s qua Cloudflare trong lúc gây sự cố.
+    - M17: k3s áp lại manifest CoreDNS làm mất tolerations.
+  - **Kiểm khi lên cụm:** các mục của cinema-infra#3 phần "Chưa kiểm được offline" (k3s đọc `K3S_TOKEN_FILE`, runner chạy lại, `tunnel.sh` thả cổng, bản sao lưu `immediate`, 2 biến checksum của R2).
 - Bộ kiểm offline sau lượt sửa (tất cả xanh, chạy lại được bất cứ lúc nào):
   - `cinema-be`: `deploy/test-render.sh` (ENV=k3d|gcp), `deploy/test-deploy.sh`, `scripts/ci/{changed-modules,base-sha}.test.sh`, `scripts/ci/test-workflow.sh`, `experiments/lib/test-{steady,k6run,outage-window}.sh`, `experiments/e8/test-scan.sh`, `node experiments/k6/lib/test-{api,e3}.mjs`, `cd experiments/lib && python3 -m unittest test_ceiling`.
   - `cinema-infra`: `scripts/test-{charts,scripts,redis-start}.sh`, `gcp/test-gcp-scripts.sh`, `monitoring/test-monitoring.sh` (cần Docker cho `alloy validate`), `cd ops/dashboards && python3 -m unittest test_gen`.
