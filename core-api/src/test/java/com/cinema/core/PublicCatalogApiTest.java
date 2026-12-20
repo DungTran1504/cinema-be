@@ -87,4 +87,12 @@ class PublicCatalogApiTest extends CoreTestBase {
         // resolver cache 30 giây: rạp mới tạo chưa từng được tra cứu nên đọc trạng thái mới
         assertThat(pub("/cinemas").code()).isEqualTo("TENANT_LOCKED");
     }
+
+    @Test
+    void tenantInfoHasMaxSeatsPerHold() {
+        assertThat(pub("/tenant").body().path("maxSeatsPerHold").asInt()).isEqualTo(8);
+        http.put("/api/v1/core/admin/settings", Map.of("holdMinutes", 10, "maxSeatsPerHold", 6),
+                com.cinema.testsupport.TestHttp.bearer(tenant.ownerToken()));
+        assertThat(pub("/tenant").body().path("maxSeatsPerHold").asInt()).isEqualTo(6);
+    }
 }
