@@ -24,7 +24,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/core/public")
 class PublicCatalogController {
 
-    record TenantInfo(String name, String slug, String logoUrl, String brandColor) {
+    record TenantInfo(String name, String slug, String logoUrl, String brandColor, int maxSeatsPerHold) {
     }
 
     record ShowtimeDetail(UUID id, MovieView movie, UUID cinemaId, String cinemaName, String roomName, Instant startsAt,
@@ -43,9 +43,9 @@ class PublicCatalogController {
 
     @GetMapping("/tenant")
     TenantInfo tenant() {
-        return jdbc.sql("select name, slug, logo_url, brand_color from tenant where id = ?").param(TenantContext.require())
+        return jdbc.sql("select name, slug, logo_url, brand_color, max_seats_per_hold from tenant where id = ?").param(TenantContext.require())
                 .query((rs, i) -> new TenantInfo(rs.getString("name"), rs.getString("slug"), rs.getString("logo_url"),
-                        rs.getString("brand_color")))
+                        rs.getString("brand_color"), rs.getInt("max_seats_per_hold")))
                 .optional().orElseThrow(Access::notFound);
     }
 
