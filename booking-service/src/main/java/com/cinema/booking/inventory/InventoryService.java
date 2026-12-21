@@ -47,10 +47,11 @@ public class InventoryService {
         tenants.get(p.tenantId());
         jdbc.sql("""
                 insert into showtime_state (showtime_id, tenant_id, cinema_id, cinema_name, room_name, movie_title, starts_at, sales_close_at,
-                                            rows, cols, row_labels)
-                values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""")
+                                            rows, cols, row_labels, format, language, age_rating, poster_url)
+                values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""")
                 .params(showtimeId, p.tenantId(), p.cinemaId(), p.cinemaName(), p.roomName(), p.movieTitle(), Sql.ts(p.startsAt()),
-                        Sql.ts(p.salesCloseAt()), p.rows(), p.cols(), (p.rowLabels() == null ? List.<String>of() : p.rowLabels()).toArray(String[]::new))
+                        Sql.ts(p.salesCloseAt()), p.rows(), p.cols(), (p.rowLabels() == null ? List.<String>of() : p.rowLabels()).toArray(String[]::new),
+                        p.format(), p.language(), p.ageRating(), p.posterUrl())
                 .update();
         List<Object[]> rows = new ArrayList<>();
         var now = Sql.ts(clock.instant());

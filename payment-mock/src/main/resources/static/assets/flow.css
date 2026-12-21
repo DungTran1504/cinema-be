@@ -1,0 +1,47 @@
+/* Đợt 2 — bố cục chung của booking-web theo Hướng B (Điện ảnh).
+   Mọi màu, khoảng cách, bo góc lấy từ token Cinema Booking. Một màn = một component,
+   tự đổi bố cục ở khung ≥ 960px (máy tính) bằng container query. */
+.fl { container: fl / inline-size; position: relative; overflow: hidden; width: 100%; min-height: var(--fl-min-h, 844px); box-sizing: border-box; background: var(--surface); color: var(--ink); font-family: var(--font-sans); font-size: 15px; line-height: 22px; }
+.fl-wrap { position: relative; width: 100%; max-width: 1200px; margin: 0 auto; box-sizing: border-box; padding: 0 var(--space-4); }
+.fl-head { display: flex; align-items: center; gap: var(--space-2); min-height: 60px; }
+.fl-hero { position: relative; overflow: hidden; }
+.fl-backdrop { position: absolute; inset: -64px; filter: blur(32px) saturate(1.25); opacity: 0.5; pointer-events: none; }
+.fl-backdrop .cb-poster { width: 100%; height: 100%; aspect-ratio: auto; border-radius: 0; }
+.fl-fade { position: absolute; inset: 0; background: linear-gradient(180deg, transparent 0%, var(--surface) 92%); pointer-events: none; }
+.fl-micro { font-size: 11px; line-height: 14px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-muted); }
+.fl-display { margin: 0; font-size: 28px; line-height: 32px; font-weight: 800; letter-spacing: -0.02em; text-wrap: balance; }
+.fl-h2 { margin: 0; font-size: 18px; line-height: 24px; font-weight: 700; }
+.fl-cap { font-size: 13px; line-height: 18px; color: var(--ink-muted); }
+.fl-p { margin: 0; color: var(--ink-muted); text-wrap: pretty; }
+.fl-row { display: flex; align-items: center; gap: var(--space-3); }
+.fl-col { display: flex; flex-direction: column; gap: var(--space-3); }
+.fl-spacer { flex: 1; }
+.fl-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-6); }
+.fl-grid2 { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
+.fl-card { background: var(--surface-raised); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: var(--space-5); }
+.fl-iconlink { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border-radius: 50%; background: var(--scrim); color: var(--ink); text-decoration: none; }
+.fl-link { color: var(--brand-ink); font-weight: 600; text-decoration: none; }
+.fl-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.fl-link:focus-visible, .fl-iconlink:focus-visible, .fl-hot:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.fl-hot { display: block; color: inherit; text-decoration: none; border-radius: var(--radius-lg); }
+.fl-dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-2) var(--space-4); margin: 0; font-size: 14px; line-height: 20px; }
+.fl-dl dt { color: var(--ink-muted); }
+.fl-dl dd { margin: 0; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+.fl-rule { border: 0; border-top: 1px dashed var(--line-strong); margin: var(--space-4) 0; }
+.fl-center { display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--space-3); max-width: 460px; margin: 0 auto; padding: var(--space-12) 0 var(--space-8); }
+.fl-badge-icon { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; }
+.fl-desk, .fl-desk-flex { display: none; }
+.fl-first-phone { order: -1; }
+@container fl (min-width: 960px) {
+  .fl-wrap { padding: 0 var(--space-8); }
+  .fl-head { min-height: 72px; }
+  .fl-display { font-size: 44px; line-height: 48px; }
+  .fl-h2 { font-size: 22px; line-height: 28px; }
+  .fl-cols { grid-template-columns: minmax(0, 1fr) 400px; gap: var(--space-8); align-items: start; }
+  .fl-cols--side { grid-template-columns: 360px minmax(0, 1fr); }
+  .fl-grid2 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-5); }
+  .fl-first-phone { order: 0; }
+  .fl-phone { display: none; }
+  .fl-desk { display: block; }
+  .fl-desk-flex { display: flex; }
+}

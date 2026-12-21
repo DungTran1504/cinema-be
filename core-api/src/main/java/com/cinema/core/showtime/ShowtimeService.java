@@ -223,8 +223,10 @@ public class ShowtimeService {
         }
         String cinemaName = cinemas.cinema(v.cinemaId()).name();
         var layout = cinemas.room(v.roomId()).layout();
+        MovieView movie = movies.find(v.movieId()).orElseThrow(Access::notFound);
         bookingSync.openInventory(id, new InventoryPayload(tenant, v.cinemaId(), cinemaName, v.roomName(), v.movieTitle(),
-                v.startsAt(), v.salesCloseAt(), layout.rows(), layout.cols(), layout.rowLabels(), seats));
+                v.startsAt(), v.salesCloseAt(), layout.rows(), layout.cols(), layout.rowLabels(), seats, v.format(), v.language(),
+                movie.ageRating(), movie.posterUrl()));
         jdbc.sql("update showtime set status = 'ON_SALE' where id = ?").param(id).update();
     }
 

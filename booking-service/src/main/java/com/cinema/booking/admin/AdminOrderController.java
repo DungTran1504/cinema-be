@@ -87,7 +87,7 @@ public class AdminOrderController {
         pageParams.add(Math.max(page, 0) * (long) Math.min(Math.max(size, 1), 100));
         List<UUID> ids = jdbc.sql("select id from orders " + where + " order by created_at desc limit ? offset ?").params(pageParams)
                 .query(UUID.class).list();
-        return new Page(ids.stream().map(views::load).toList(), total);
+        return new Page(views.loadAll(ids), total);
     }
 
     @GetMapping("/{id}")

@@ -44,6 +44,19 @@ class PaymockGatewayClientTest {
     }
 
     @Test
+    void createSendsOrderCodeAndDescription() {
+        var seen = new java.util.concurrent.atomic.AtomicReference<String>();
+        server.createContext("/api/payments", ex -> {
+            seen.set(new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            respond(ex, 201, "{\"paymentId\":\"PM1\",\"payUrl\":\"http://pay/PM1\"}");
+        });
+        client.create(new PaymentRequest("M1", "s", "o1", 190000, "http://r/", "http://ipn", 900, "MX7K3Q9P", "Vé xem phim · 2 ghế"));
+        var body = JsonMapper.builder().build().readTree(seen.get());
+        assertThat(body.path("orderCode").asString()).isEqualTo("MX7K3Q9P");
+        assertThat(body.path("description").asString()).isEqualTo("Vé xem phim · 2 ghế");
+    }
+
+    @Test
     void unknownPaymentIsReportedAsNotFound() {
         assertThat(client.get("M1", "s", "P404").status()).isEqualTo("NOT_FOUND");
     }

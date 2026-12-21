@@ -35,6 +35,73 @@ class OrderApiTest extends BookingTestBase {
     }
 
     @Test
+    void orderViewHasMovieSnapshotAndSeatType() {
+        var o = createOrder(t, h);
+        assertThat(o.status()).isEqualTo(201);
+        for (var v : java.util.List.of(o, getOrder(t, h, o.text("id")))) {
+            var s = v.body().path("showtime");
+            assertThat(s.path("format").asString()).isEqualTo("2D");
+            assertThat(s.path("language").asString()).isEqualTo("SUB");
+            assertThat(s.path("ageRating").asString()).isEqualTo("T13");
+            assertThat(s.path("posterUrl").asString()).isEqualTo("https://img.example.com/htcc.jpg");
+            var types = new java.util.HashMap<String, String>();
+            v.body().path("seats").forEach(x -> types.put(x.path("label").asString(), x.path("type").asString()));
+            assertThat(types).containsExactlyInAnyOrderEntriesOf(java.util.Map.of("A1", "NORMAL", "A2", "VIP"));
+        }
+    }
+
+    @Test
+    void legacyInventoryWithoutSnapshotStillWorks() {
+        var old = openShowtimeLegacy(t, 3);
+        var o = createOrder(t, holdOnline(t, old, old.seat(1)));
+        assertThat(o.status()).isEqualTo(201);
+        var s = o.body().path("showtime");
+        for (String f : java.util.List.of("format", "language", "ageRating", "posterUrl")) {
+            assertThat(s.path(f).isNull()).as(f).isTrue();
+        }
+        assertThat(o.body().path("seats").get(0).path("type").asString()).isEqualTo("NORMAL");
+    }
+
+    @Test
+    void returnUrlOrderIdPlaceholderIsFilled() {
+        var o = createOrder(t, h, "http://" + t.slug() + ".localhost:4200/don/{orderId}/xac-nhan");
+        assertThat(o.status()).isEqualTo(201);
+        assertThat(gateway.requests().getLast().returnUrl())
+                .isEqualTo("http://" + t.slug() + ".localhost:4200/don/" + o.text("id") + "/xac-nhan");
+    }
+
+    @Test
+    void emailIsOptional() {
+        var missing = new java.util.HashMap<String, Object>();
+        missing.put("email", null);
+        var o = createOrderWith(t, h, missing);
+        assertThat(o.status()).isEqualTo(201);
+        assertThat(o.body().path("email").isNull()).isTrue();
+        var h2 = holdOnline(t, st, st.seat(3));
+        var blank = createOrderWith(t, h2, java.util.Map.of("email", "   "));
+        assertThat(blank.status()).isEqualTo(201);
+        assertThat(blank.body().path("email").isNull()).isTrue();
+    }
+
+    @Test
+    void invalidEmailRejected() {
+        var r = createOrderWith(t, h, java.util.Map.of("email", "abc"));
+        assertThat(r.status()).isEqualTo(400);
+        assertThat(r.code()).isEqualTo("VALIDATION_FAILED");
+        var fields = r.body().path("details").path("fields");
+        assertThat(fields.has("email")).isTrue();
+        assertThat(fields.has("customerName")).isFalse();
+        assertThat(fields.has("phone")).isFalse();
+    }
+
+    @Test
+    void gatewayGetsOrderCodeAndDescription() {
+        var o = createOrder(t, h);
+        assertThat(gateway.requests().getLast().orderCode()).isEqualTo(o.text("code"));
+        assertThat(gateway.requests().getLast().description()).isEqualTo("Vé xem phim · 2 ghế");
+    }
+
+    @Test
     void createOrderTwiceReturnsSameOrder() {
         var a = createOrder(t, h);
         var b = createOrder(t, h);

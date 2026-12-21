@@ -86,7 +86,18 @@ public abstract class PaymockTestBase {
     }
 
     protected String createBody(long amount) {
+        return createBody(amount, null, null);
+    }
+
+    /** orderCode/description null thì bỏ khoá (như booking-service trước bản 4b). */
+    protected String createBody(long amount, String orderCode, String description) {
         Map<String, Object> body = new LinkedHashMap<>();
+        if (orderCode != null) {
+            body.put("orderCode", orderCode);
+        }
+        if (description != null) {
+            body.put("description", description);
+        }
         body.put("merchantCode", merchant);
         body.put("orderRef", java.util.UUID.randomUUID().toString());
         body.put("amount", amount);
@@ -97,7 +108,10 @@ public abstract class PaymockTestBase {
     }
 
     protected TestResponse create() {
-        String body = createBody(170_000);
+        return create(createBody(170_000));
+    }
+
+    protected TestResponse create(String body) {
         return http.post("/api/payments", body, Map.of("X-Signature", Hmac.sign(secret, body)));
     }
 

@@ -25,10 +25,11 @@ import tools.jackson.databind.json.JsonMapper;
 public class PaymentService {
 
     public record Payment(String id, String merchantCode, String merchantName, String orderRef, long amount, String status,
-                          String returnUrl, String ipnUrl, Instant expiresAt) {
+                          String returnUrl, String ipnUrl, Instant expiresAt, String orderCode, String description) {
     }
 
-    public record CreateRequest(String merchantCode, String orderRef, Long amount, String returnUrl, String ipnUrl, Integer expiresInSeconds) {
+    public record CreateRequest(String merchantCode, String orderRef, Long amount, String returnUrl, String ipnUrl, Integer expiresInSeconds,
+                                String orderCode, String description) {
     }
 
     private final JdbcClient jdbc;
@@ -63,14 +64,18 @@ public class PaymentService {
         if (r.amount() == null || r.amount() <= 0 || r.returnUrl() == null || r.ipnUrl() == null || r.orderRef() == null) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Thiếu thông tin thanh toán");
         }
+        if ((r.orderCode() != null && r.orderCode().length() > 32) || (r.description() != null && r.description().length() > 200)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Mã đơn tối đa 32 ký tự, nội dung tối đa 200 ký tự");
+        }
         String id = "PM" + Hashes.randomCode("0123456789ABCDEF", 16);
         Instant now = clock.instant();
         int ttl = r.expiresInSeconds() == null ? 900 : r.expiresInSeconds();
         jdbc.sql("""
-                insert into payment (id, merchant_code, order_ref, amount, status, return_url, ipn_url, expires_at, created_at, updated_at)
-                values (?, ?, ?, ?, 'PENDING', ?, ?, ?, ?, ?)""")
+                insert into payment (id, merchant_code, order_ref, amount, status, return_url, ipn_url, expires_at, created_at, updated_at,
+                                     order_code, description)
+                values (?, ?, ?, ?, 'PENDING', ?, ?, ?, ?, ?, ?, ?)""")
                 .params(id, merchant.code(), r.orderRef(), r.amount(), r.returnUrl(), r.ipnUrl(), Sql.ts(now.plusSeconds(ttl)), Sql.ts(now),
-                        Sql.ts(now))
+                        Sql.ts(now), r.orderCode(), r.description())
                 .update();
         return Map.of("paymentId", id, "payUrl", publicBaseUrl + "/pay/" + id);
     }
@@ -122,7 +127,7 @@ public class PaymentService {
         return jdbc.sql("select p.*, m.name as merchant_name from payment p join merchant m on m.code = p.merchant_code where p.id = ?").param(id)
                 .query((rs, i) -> new Payment(rs.getString("id"), rs.getString("merchant_code"), rs.getString("merchant_name"),
                         rs.getString("order_ref"), rs.getLong("amount"), rs.getString("status"), rs.getString("return_url"),
-                        rs.getString("ipn_url"), Sql.instant(rs, "expires_at")))
+                        rs.getString("ipn_url"), Sql.instant(rs, "expires_at"), rs.getString("order_code"), rs.getString("description")))
                 .optional();
     }
 

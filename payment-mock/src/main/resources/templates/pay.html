@@ -4,44 +4,100 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Cổng thanh toán thử nghiệm</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/assets/tokens.css">
+  <link rel="stylesheet" href="/assets/bundle.css">
+  <link rel="stylesheet" href="/assets/flow.css">
   <style>
-    :root { --bg: #f4f5f7; --card: #ffffff; --text: #1f2328; --muted: #636c76; --ok: #1a7f37; --bad: #cf222e; --warn-bg: #fff8c5; --warn: #7d4e00; }
-    body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
-    .banner { background: var(--warn-bg); color: var(--warn); padding: 10px 16px; text-align: center; font-weight: 600; }
-    .card { max-width: 420px; margin: 32px auto; background: var(--card); border-radius: 12px; padding: 24px; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
-    h1 { font-size: 20px; margin: 0 0 16px; }
-    dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; margin: 0 0 20px; }
-    dt { color: var(--muted); } dd { margin: 0; text-align: right; font-weight: 600; }
-    .amount { font-size: 28px; font-weight: 700; text-align: center; margin: 8px 0 20px; font-variant-numeric: tabular-nums; }
-    .timer { text-align: center; color: var(--muted); margin-bottom: 20px; font-variant-numeric: tabular-nums; }
-    form { margin: 0 0 10px; } button { width: 100%; padding: 12px; font-size: 16px; border-radius: 8px; border: 1px solid #d0d7de; cursor: pointer; }
-    .ok { background: var(--ok); color: #fff; border-color: var(--ok); } .bad { color: var(--bad); } .status { text-align: center; font-weight: 600; }
+    body { margin: 0; }
+    /* Cổng trung tính: thay màu thương hiệu bằng màu chữ, nền xám nhạt (theo d2-Gateway). */
+    .gw { --fl-min-h: 100dvh; --brand: var(--ink); --brand-hover: var(--ink-muted); --on-brand: var(--surface-raised);
+      --brand-soft: var(--surface-sunken); --brand-ink: var(--ink); --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--ink);
+      background: var(--surface-sunken); }
+    .gw-banner { display: flex; align-items: center; justify-content: center; gap: var(--space-2); padding: 10px var(--space-4);
+      background: var(--warning-soft); border-bottom: 1px solid var(--warning); font-size: 14px; line-height: 20px; font-weight: 600; text-align: center; }
+    .gw-banner__icon { color: var(--warning); display: flex; }
+    .gw-head { justify-content: space-between; }
+    .gw-brand { font-size: 15px; line-height: 20px; font-weight: 800; letter-spacing: -0.01em; }
+    .gw-main { padding-top: var(--space-2); padding-bottom: 40px; }
+    .gw-card { max-width: 440px; margin: 0 auto; display: flex; flex-direction: column; gap: var(--space-5); padding: var(--space-6) var(--space-5); }
+    .gw-top { display: flex; flex-direction: column; gap: var(--space-1); }
+    .gw-top h1 { margin: 0; }
+    .gw-for { font-size: 14px; line-height: 20px; color: var(--ink-muted); }
+    .gw-for strong { color: var(--ink); }
+    .gw-amount { font-size: 36px; line-height: 44px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; margin-top: var(--space-1); }
+    .fl-dl dd.gw-ref { font-family: var(--font-mono); font-weight: 500; }
+    .gw-actions { display: flex; flex-direction: column; gap: 10px; }
+    .gw-actions form { margin: 0; }
+    .gw-note { margin: 0; text-align: center; }
+    .gw-result { margin: 0; font-size: 17px; line-height: 24px; font-weight: 700; text-align: center; }
   </style>
 </head>
 <body>
-<div class="banner">Môi trường thử nghiệm — không trừ tiền thật</div>
-<div class="card">
-  <h1>Cổng thanh toán thử nghiệm</h1>
-  <dl>
-    <dt>Đơn vị nhận</dt><dd th:text="${p.merchantName}">Rạp</dd>
-    <dt>Mã đơn</dt><dd th:text="${p.orderRef}">x</dd>
-  </dl>
-  <div class="amount" th:text="${amountText}">0 ₫</div>
-  <div th:if="${p.status == 'PENDING'}">
-    <div class="timer">Hết hạn sau <span id="timer" th:attr="data-expires=${expiresAtMillis}">15:00</span></div>
-    <form th:action="@{/pay/{id}/success(id=${p.id})}" method="post"><button class="ok" type="submit">Thanh toán thành công</button></form>
-    <form th:action="@{/pay/{id}/fail(id=${p.id})}" method="post"><button class="bad" type="submit">Thanh toán thất bại</button></form>
-    <form th:action="@{/pay/{id}/cancel(id=${p.id})}" method="post"><button type="submit">Hủy</button></form>
+<div class="fl gw" data-theme="light">
+  <div class="gw-banner" role="status">
+    <span class="gw-banner__icon"><svg class="cb-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg></span>
+    Môi trường thử nghiệm — không trừ tiền thật
   </div>
-  <p class="status" th:unless="${p.status == 'PENDING'}" th:text="'Giao dịch đã kết thúc: ' + ${p.status}">Đã xong</p>
+  <div class="fl-wrap">
+    <header class="fl-head gw-head">
+      <span class="gw-brand">«Tên nền tảng» Pay</span>
+      <span class="fl-cap" th:text="${host}">pay.«tên-miền»</span>
+    </header>
+  </div>
+  <main class="fl-wrap gw-main">
+    <section class="fl-card gw-card" aria-labelledby="gw">
+      <div class="gw-top">
+        <h1 id="gw" class="fl-micro">Cổng thanh toán thử nghiệm</h1>
+        <span class="gw-for">Thanh toán cho <strong th:text="${p.merchantName}">Rạp</strong></span>
+        <span class="gw-amount" th:text="${amountText}">0 ₫</span>
+      </div>
+      <dl class="fl-dl">
+        <dt>Mã đơn</dt><dd class="gw-ref" th:text="${ref}">x</dd>
+        <th:block th:if="${p.description != null}"><dt>Nội dung</dt><dd th:text="${p.description}">Vé</dd></th:block>
+        <th:block th:if="${p.status == 'PENDING'}">
+          <dt>Giao dịch hết hạn sau</dt>
+          <dd>
+            <span class="cb-timer" id="timer" th:attr="data-expires=${expiresAtMillis}">
+              <svg class="cb-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+              <span role="timer" id="timer-text">15:00</span>
+            </span>
+          </dd>
+        </th:block>
+      </dl>
+      <div class="gw-actions" th:if="${p.status == 'PENDING'}">
+        <form th:action="@{/pay/{id}/success(id=${p.id})}" method="post">
+          <button class="cb-btn cb-btn--primary cb-btn--lg cb-btn--block" type="submit"><svg class="cb-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span class="cb-btn__label">Thanh toán thành công</span></button>
+        </form>
+        <form th:action="@{/pay/{id}/fail(id=${p.id})}" method="post">
+          <button class="cb-btn cb-btn--secondary cb-btn--lg cb-btn--block" type="submit"><svg class="cb-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg><span class="cb-btn__label">Thanh toán thất bại</span></button>
+        </form>
+        <form th:action="@{/pay/{id}/cancel(id=${p.id})}" method="post">
+          <button class="cb-btn cb-btn--ghost cb-btn--lg cb-btn--block" type="submit"><span class="cb-btn__label">Hủy và quay về rạp</span></button>
+        </form>
+      </div>
+      <div class="gw-actions" th:unless="${p.status == 'PENDING'}">
+        <p class="gw-result" th:text="${resultText}">Giao dịch đã xong</p>
+        <a class="cb-btn cb-btn--secondary cb-btn--lg cb-btn--block" th:href="${returnLocation}"><span class="cb-btn__label">Quay về trang của rạp</span></a>
+      </div>
+      <p class="fl-cap gw-note" th:if="${p.status == 'PENDING'}">Cổng giả lập để thử luồng đặt vé. Chọn một kết quả, bạn sẽ được đưa về trang của rạp.</p>
+    </section>
+  </main>
 </div>
 <script>
+  // Đếm ngược như HoldTimer: cảnh báo khi còn 2 phút, khẩn khi còn 30 giây.
   const el = document.getElementById('timer');
   if (el) {
     const end = Number(el.dataset.expires);
+    const text = document.getElementById('timer-text');
+    const pad = (n) => String(n).padStart(2, '0');
     const tick = () => {
-      const s = Math.max(0, Math.floor((end - Date.now()) / 1000));
-      el.textContent = String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+      const s = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+      text.textContent = pad(Math.floor(s / 60)) + ':' + pad(s % 60);
+      text.setAttribute('aria-label', 'Còn ' + Math.floor(s / 60) + ' phút ' + (s % 60) + ' giây');
+      el.classList.toggle('cb-timer--expired', s <= 0);
+      el.classList.toggle('cb-timer--critical', s > 0 && s <= 30);
+      el.classList.toggle('cb-timer--warning', s > 30 && s <= 120);
     };
     tick();
     setInterval(tick, 1000);
