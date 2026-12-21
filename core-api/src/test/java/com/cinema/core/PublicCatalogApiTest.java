@@ -89,6 +89,11 @@ class PublicCatalogApiTest extends CoreTestBase {
     }
 
     @Test
+    void tenantInfoHasOnlineSalesEnabled() {
+        assertThat(pub("/tenant").body().path("onlineSalesEnabled").asBoolean()).isTrue();
+    }
+
+    @Test
     void tenantInfoHasMaxSeatsPerHold() {
         assertThat(pub("/tenant").body().path("maxSeatsPerHold").asInt()).isEqualTo(8);
         http.put("/api/v1/core/admin/settings", Map.of("holdMinutes", 10, "maxSeatsPerHold", 6),

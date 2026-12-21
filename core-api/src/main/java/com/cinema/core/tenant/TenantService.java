@@ -127,12 +127,13 @@ public class TenantService {
 
     public TenantSyncPayload payload(UUID id) {
         return jdbc.sql("""
-                        select t.id, t.slug, t.name, t.status, t.hold_minutes, t.max_seats_per_hold, m.merchant_code, m.secret
+                        select t.id, t.slug, t.name, t.status, t.hold_minutes, t.max_seats_per_hold, m.merchant_code, m.secret,
+                               t.online_sales_enabled
                         from tenant t join tenant_merchant m on m.tenant_id = t.id where t.id = ?""")
                 .param(id)
                 .query((rs, i) -> new TenantSyncPayload(rs.getObject("id", UUID.class), rs.getString("slug"), rs.getString("name"),
                         TenantStatus.valueOf(rs.getString("status")), rs.getInt("hold_minutes"), rs.getInt("max_seats_per_hold"),
-                        rs.getString("merchant_code"), rs.getString("secret")))
+                        rs.getString("merchant_code"), rs.getString("secret"), rs.getBoolean("online_sales_enabled")))
                 .optional()
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Không tìm thấy rạp"));
     }

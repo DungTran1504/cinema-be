@@ -77,6 +77,24 @@ public abstract class BookingTestBase {
         return new TenantRef(id, slug, merchant, secret);
     }
 
+    /** Bật/tắt bán online của rạp, đồng bộ như core-api. */
+    protected void setOnlineSales(TenantRef t, boolean on) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("id", t.id());
+        body.put("slug", t.slug());
+        body.put("name", "Rạp " + t.slug());
+        body.put("status", "ACTIVE");
+        body.put("holdMinutes", 10);
+        body.put("maxSeatsPerHold", 8);
+        body.put("merchantCode", t.merchantCode());
+        body.put("merchantSecret", t.merchantSecret());
+        body.put("onlineSalesEnabled", on);
+        var r = http.put("/internal/tenants/" + t.id(), body, internal());
+        if (r.status() != 204) {
+            throw new IllegalStateException("đổi cờ bán online lỗi " + r.status() + " " + r.body());
+        }
+    }
+
     /** Mở bán một suất: ghế 0 thường 75k, ghế 1 VIP 95k, còn lại thường; {@code blocked} ghế cuối bị khóa. */
     protected Opened openShowtime(TenantRef t, int seats, int blocked, Instant startsAt) {
         return openShowtime(t, seats, blocked, startsAt, true);

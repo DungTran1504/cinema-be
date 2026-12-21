@@ -21,6 +21,6 @@ class InternalTenantController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void upsert(@PathVariable UUID id, @RequestBody TenantSyncPayload p) {
         tenants.upsert(new TenantSyncPayload(id, p.slug(), p.name(), p.status(), p.holdMinutes(), p.maxSeatsPerHold(),
-                p.merchantCode(), p.merchantSecret()));
+                p.merchantCode(), p.merchantSecret(), p.onlineSalesEnabled()));
     }
 }

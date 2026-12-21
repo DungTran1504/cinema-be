@@ -60,6 +60,13 @@ class PaymockGatewayClient implements PaymentGateway {
     }
 
     @Override
+    public String cancel(String merchantCode, String secret, String paymentId) {
+        JsonNode res = call(() -> client.post().uri("/api/payments/{id}/cancel", paymentId).header("X-Merchant-Code", merchantCode)
+                .header("X-Signature", Hmac.sign(secret, paymentId)).retrieve().body(String.class));
+        return res.path("status").asString();
+    }
+
+    @Override
     public void refund(String merchantCode, String secret, String paymentId) {
         call(() -> client.post().uri("/api/payments/{id}/refund", paymentId).header("X-Merchant-Code", merchantCode)
                 .header("X-Signature", Hmac.sign(secret, paymentId)).retrieve().body(String.class));

@@ -77,6 +77,18 @@ public class OrderFinalizer {
         }
     }
 
+    /** Khách hủy đơn chờ trả để đổi ghế: ghế về lượt giữ (còn hạn) hoặc nhả. Webhook CANCELLED tới sau thành STALE. */
+    @Transactional
+    public void cancelByCustomer(UUID orderId) {
+        OrderRow o0 = find(orderId).orElseThrow();
+        lockSale(o0.showtimeId());
+        OrderRow o = lockOrder(orderId);
+        if (o.status().equals(OrderStatus.PENDING_PAYMENT.name())) {
+            cancelToHold(o, "Khách hủy đơn để đổi ghế");
+            jdbc.sql("update payment set status = 'CANCELLED' where order_id = ? and status = 'PENDING'").param(orderId).update();
+        }
+    }
+
     /** Đơn quá hạn thanh toán và cổng xác nhận chưa trả: hết hạn, nhả ghế. */
     @Transactional
     public void expire(UUID orderId) {

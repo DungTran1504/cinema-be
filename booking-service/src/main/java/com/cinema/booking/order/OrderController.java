@@ -30,6 +30,11 @@ class OrderController {
         return ResponseEntity.status(created.created() ? HttpStatus.CREATED : HttpStatus.OK).body(created.order());
     }
 
+    @PostMapping("/{id}/cancel")
+    OrderView cancel(@PathVariable UUID id, @RequestHeader(value = "X-Hold-Token", required = false) String token) {
+        return orders.cancelOnline(id, token);
+    }
+
     @GetMapping("/{id}")
     OrderView get(@PathVariable UUID id, @RequestHeader(value = "X-Hold-Token", required = false) String token) {
         return orders.get(id, token);

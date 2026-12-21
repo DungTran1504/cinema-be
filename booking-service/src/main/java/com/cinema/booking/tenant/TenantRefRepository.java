@@ -22,13 +22,15 @@ public class TenantRefRepository {
 
     public void upsert(TenantSyncPayload p) {
         jdbc.sql("""
-                insert into tenant_ref (id, slug, name, status, hold_minutes, max_seats_per_hold, merchant_code, merchant_secret)
-                values (?, ?, ?, ?, ?, ?, ?, ?)
+                insert into tenant_ref (id, slug, name, status, hold_minutes, max_seats_per_hold, merchant_code, merchant_secret,
+                    online_sales_enabled)
+                values (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 on conflict (id) do update set slug = excluded.slug, name = excluded.name, status = excluded.status,
                     hold_minutes = excluded.hold_minutes, max_seats_per_hold = excluded.max_seats_per_hold,
-                    merchant_code = excluded.merchant_code, merchant_secret = excluded.merchant_secret""")
+                    merchant_code = excluded.merchant_code, merchant_secret = excluded.merchant_secret,
+                    online_sales_enabled = excluded.online_sales_enabled""")
                 .params(p.id(), p.slug(), p.name(), p.status().name(), p.holdMinutes(), p.maxSeatsPerHold(), p.merchantCode(),
-                        p.merchantSecret())
+                        p.merchantSecret(), !Boolean.FALSE.equals(p.onlineSalesEnabled()))
                 .update();
     }
 
@@ -51,6 +53,6 @@ public class TenantRefRepository {
     private static TenantRef map(ResultSet rs, int i) throws SQLException {
         return new TenantRef(rs.getObject("id", UUID.class), rs.getString("slug"), rs.getString("name"),
                 TenantStatus.valueOf(rs.getString("status")), rs.getInt("hold_minutes"), rs.getInt("max_seats_per_hold"),
-                rs.getString("merchant_code"), rs.getString("merchant_secret"));
+                rs.getString("merchant_code"), rs.getString("merchant_secret"), rs.getBoolean("online_sales_enabled"));
     }
 }

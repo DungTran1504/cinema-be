@@ -72,4 +72,21 @@ class PaymockGatewayClientTest {
         assertThatThrownBy(() -> client.get("M1", "s", "P500"))
                 .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.getCode()).isEqualTo("PAYMENT_GATEWAY_UNAVAILABLE"));
     }
+
+    @Test
+    void cancelSendsSignedRequest() {
+        var path = new java.util.concurrent.atomic.AtomicReference<String>();
+        var merchant = new java.util.concurrent.atomic.AtomicReference<String>();
+        var signature = new java.util.concurrent.atomic.AtomicReference<String>();
+        server.createContext("/api/payments/PM1/cancel", ex -> {
+            path.set(ex.getRequestURI().getPath());
+            merchant.set(ex.getRequestHeaders().getFirst("X-Merchant-Code"));
+            signature.set(ex.getRequestHeaders().getFirst("X-Signature"));
+            respond(ex, 200, "{\"status\":\"CANCELLED\"}");
+        });
+        assertThat(client.cancel("M1", "s", "PM1")).isEqualTo("CANCELLED");
+        assertThat(path.get()).isEqualTo("/api/payments/PM1/cancel");
+        assertThat(merchant.get()).isEqualTo("M1");
+        assertThat(signature.get()).isEqualTo(com.cinema.common.crypto.Hmac.sign("s", "PM1"));
+    }
 }

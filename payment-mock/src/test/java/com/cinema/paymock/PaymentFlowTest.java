@@ -153,4 +153,32 @@ class PaymentFlowTest extends PaymockTestBase {
         assertThat(http.get("/api/payments/" + p.text("paymentId"), Map.of("X-Merchant-Code", merchant, "X-Signature", "x")).status())
                 .isEqualTo(401);
     }
+
+    @Test
+    void merchantCancelPendingPayment() throws Exception {
+        var p = create();
+        String id = p.text("paymentId");
+        assertThat(http.post("/api/payments/" + id + "/cancel", null, signed(id)).text("status")).isEqualTo("CANCELLED");
+        drain();
+        assertThat(receiver.statuses()).containsExactly("CANCELLED");
+        var res = HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/pay/" + id)).build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(res.body()).contains("Giao dịch đã hủy");
+    }
+
+    @Test
+    void merchantCancelAfterSuccessKeepsSuccess() {
+        var p = create();
+        String id = p.text("paymentId");
+        simulate(id, "success");
+        assertThat(http.post("/api/payments/" + id + "/cancel", null, signed(id)).text("status")).isEqualTo("SUCCESS");
+    }
+
+    @Test
+    void merchantCancelBadSignatureIs401() {
+        var p = create();
+        String id = p.text("paymentId");
+        assertThat(http.post("/api/payments/" + id + "/cancel", null, Map.of("X-Merchant-Code", merchant, "X-Signature", "sai")).status())
+                .isEqualTo(401);
+    }
 }

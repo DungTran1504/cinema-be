@@ -22,6 +22,8 @@ public class FakePaymentGateway implements PaymentGateway {
     private final List<PaymentRequest> requests = new CopyOnWriteArrayList<>();
     private volatile boolean failNext;
     private volatile boolean failRefundOnce;
+    private volatile boolean failCancelOnce;
+    private final List<String> cancels = new CopyOnWriteArrayList<>();
     private volatile boolean loseRefundResponseOnce;
     private volatile java.util.concurrent.CountDownLatch createEntered;
     private volatile java.util.concurrent.CountDownLatch createRelease;
@@ -34,6 +36,8 @@ public class FakePaymentGateway implements PaymentGateway {
         requests.clear();
         failNext = false;
         failRefundOnce = false;
+        failCancelOnce = false;
+        cancels.clear();
         loseRefundResponseOnce = false;
         createEntered = null;
         createRelease = null;
@@ -61,6 +65,14 @@ public class FakePaymentGateway implements PaymentGateway {
 
     public void failRefundOnce() {
         failRefundOnce = true;
+    }
+
+    public void failCancelOnce() {
+        failCancelOnce = true;
+    }
+
+    public List<String> cancels() {
+        return cancels;
     }
 
     public void setStatus(String paymentId, String status) {
@@ -106,6 +118,20 @@ public class FakePaymentGateway implements PaymentGateway {
     @Override
     public GatewayPayment get(String merchantCode, String secret, String paymentId) {
         return new GatewayPayment(paymentId, statuses.getOrDefault(paymentId, "PENDING"), amounts.getOrDefault(paymentId, 0L));
+    }
+
+    @Override
+    public String cancel(String merchantCode, String secret, String paymentId) {
+        if (failCancelOnce) {
+            failCancelOnce = false;
+            throw new ApiException(HttpStatus.BAD_GATEWAY, "PAYMENT_GATEWAY_UNAVAILABLE", "Cổng thanh toán không phản hồi");
+        }
+        cancels.add(paymentId);
+        if ("SUCCESS".equals(statuses.get(paymentId))) {
+            return "SUCCESS";
+        }
+        statuses.put(paymentId, "CANCELLED");
+        return "CANCELLED";
     }
 
     @Override

@@ -45,6 +45,12 @@ class PaymentApiController {
         return Map.of("status", payments.refund(id, merchant, signature));
     }
 
+    @PostMapping("/{id}/cancel")
+    Map<String, String> cancel(@PathVariable String id, @RequestHeader(value = "X-Merchant-Code", required = false) String merchant,
+                               @RequestHeader(value = "X-Signature", required = false) String signature) {
+        return Map.of("status", payments.cancelSigned(id, merchant, signature));
+    }
+
     @PostMapping("/{id}/simulate")
     Map<String, String> simulate(@PathVariable String id, @RequestParam String result) {
         if (!simulateEnabled) {
