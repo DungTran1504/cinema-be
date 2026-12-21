@@ -42,7 +42,7 @@ public class OrderService {
     public record Created(OrderView order, boolean created) {
     }
 
-    private record Reservation(UUID orderId, boolean existing, long amount) {
+    private record Reservation(UUID orderId, boolean existing, long amount, String code, int seatCount) {
     }
 
     private record SeatRow(UUID seatId, String label, long price) {
@@ -88,8 +88,10 @@ public class OrderService {
         }
         CreatedPayment payment;
         try {
+            // Mã đơn chỉ có sau khi giữ chỗ: FE gửi {orderId} để cổng quay về đúng trang đơn.
             payment = gateway.create(new PaymentRequest(tenant.merchantCode(), tenant.merchantSecret(), r.orderId().toString(), r.amount(),
-                    returnUrl, props.publicBaseUrl() + "/api/v1/booking/payments/webhook", (int) PAYMENT_WINDOW.toSeconds()));
+                    returnUrl.replace("{orderId}", r.orderId().toString()), props.publicBaseUrl() + "/api/v1/booking/payments/webhook",
+                    (int) PAYMENT_WINDOW.toSeconds(), r.code(), "Vé xem phim · " + r.seatCount() + " ghế"));
         } catch (RuntimeException e) {
             log.warn("Tạo thanh toán lỗi cho đơn {}: {}", r.orderId(), e.toString());
             tx.executeWithoutResult(s -> finalizer.revertPending(r.orderId(), "Cổng thanh toán không phản hồi"));
@@ -154,7 +156,7 @@ public class OrderService {
                 .query(UUID.class).optional();
         if (existing.isPresent()) {
             status.setRollbackOnly();
-            return new Reservation(existing.get(), true, 0);
+            return new Reservation(existing.get(), true, 0, null, 0);
         }
         if (!"ON_SALE".equals(locked.salesStatus())) {
             throw OrderFinalizer.salesClosed();
@@ -174,11 +176,12 @@ public class OrderService {
         long amount = seats.stream().mapToLong(SeatRow::price).sum();
         UUID cinemaId = jdbc.sql("select cinema_id from showtime_state where showtime_id = ?").param(h.showtimeId()).query(UUID.class).single();
         Instant payExpires = now.plus(PAYMENT_WINDOW);
+        String code = uniqueCode(tenantId);
         jdbc.sql("""
                 insert into orders (id, tenant_id, code, showtime_id, cinema_id, hold_id, channel, status, amount, customer_name, phone,
                                     phone_normalized, email, payment_method, payment_expires_at, created_at, updated_at)
                 values (?, ?, ?, ?, ?, ?, 'ONLINE', 'PENDING_PAYMENT', ?, ?, ?, ?, ?, 'ONLINE', ?, ?, ?)""")
-                .params(orderId, tenantId, uniqueCode(tenantId), h.showtimeId(), cinemaId, holdId, amount, info.customerName(), info.phone(),
+                .params(orderId, tenantId, code, h.showtimeId(), cinemaId, holdId, amount, info.customerName(), info.phone(),
                         PhoneNumbers.normalize(info.phone()), info.email(), Sql.ts(payExpires), Sql.ts(now), Sql.ts(now))
                 .update();
         insertOrderSeats(tenantId, orderId, seats);
@@ -190,7 +193,7 @@ public class OrderService {
         finalizer.publish(h.showtimeId(), seats.stream().map(SeatRow::seatId).toList(), SeatStatus.PENDING_PAYMENT,
                 com.cinema.booking.inventory.HeldBy.ONLINE);
         metrics.counter("booking.orders", "status", "PENDING_PAYMENT").increment();
-        return new Reservation(orderId, false, amount);
+        return new Reservation(orderId, false, amount, code, seats.size());
     }
 
     void insertOrderSeats(UUID tenantId, UUID orderId, List<SeatRow> seats) {

@@ -41,6 +41,8 @@ class PaymockGatewayClient implements PaymentGateway {
         body.put("returnUrl", r.returnUrl());
         body.put("ipnUrl", r.ipnUrl());
         body.put("expiresInSeconds", r.expiresInSeconds());
+        body.put("orderCode", r.orderCode());
+        body.put("description", r.description());
         String raw = json.writeValueAsString(body);
         JsonNode res = call(() -> client.post().uri("/api/payments").contentType(MediaType.APPLICATION_JSON)
                 .header("X-Signature", Hmac.sign(r.secret(), raw)).body(raw).retrieve().body(String.class));

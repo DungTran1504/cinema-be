@@ -187,6 +187,24 @@ public abstract class BookingTestBase {
         return http.post("/api/v1/booking/orders", body, Map.of("X-Tenant", t.slug(), "X-Hold-Token", hold.text("holdToken")));
     }
 
+    /** Như createOrder nhưng đè khoá theo {@code overrides}; giá trị null thì bỏ khoá. */
+    protected TestResponse createOrderWith(TenantRef t, TestResponse hold, Map<String, Object> overrides) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("holdId", hold.text("holdId"));
+        body.put("customerName", "Nguyễn Văn A");
+        body.put("phone", "0901234567");
+        body.put("email", "a@example.com");
+        body.put("returnUrl", "http://" + t.slug() + ".localhost:4200/orders");
+        overrides.forEach((k, v) -> {
+            if (v == null) {
+                body.remove(k);
+            } else {
+                body.put(k, v);
+            }
+        });
+        return http.post("/api/v1/booking/orders", body, Map.of("X-Tenant", t.slug(), "X-Hold-Token", hold.text("holdToken")));
+    }
+
     protected TestResponse getOrder(TenantRef t, TestResponse hold, String orderId) {
         return http.get("/api/v1/booking/orders/" + orderId, Map.of("X-Tenant", t.slug(), "X-Hold-Token", hold.text("holdToken")));
     }

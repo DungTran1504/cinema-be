@@ -63,6 +63,45 @@ class OrderApiTest extends BookingTestBase {
     }
 
     @Test
+    void returnUrlOrderIdPlaceholderIsFilled() {
+        var o = createOrder(t, h, "http://" + t.slug() + ".localhost:4200/don/{orderId}/xac-nhan");
+        assertThat(o.status()).isEqualTo(201);
+        assertThat(gateway.requests().getLast().returnUrl())
+                .isEqualTo("http://" + t.slug() + ".localhost:4200/don/" + o.text("id") + "/xac-nhan");
+    }
+
+    @Test
+    void emailIsOptional() {
+        var missing = new java.util.HashMap<String, Object>();
+        missing.put("email", null);
+        var o = createOrderWith(t, h, missing);
+        assertThat(o.status()).isEqualTo(201);
+        assertThat(o.body().path("email").isNull()).isTrue();
+        var h2 = holdOnline(t, st, st.seat(3));
+        var blank = createOrderWith(t, h2, java.util.Map.of("email", "   "));
+        assertThat(blank.status()).isEqualTo(201);
+        assertThat(blank.body().path("email").isNull()).isTrue();
+    }
+
+    @Test
+    void invalidEmailRejected() {
+        var r = createOrderWith(t, h, java.util.Map.of("email", "abc"));
+        assertThat(r.status()).isEqualTo(400);
+        assertThat(r.code()).isEqualTo("VALIDATION_FAILED");
+        var fields = r.body().path("details").path("fields");
+        assertThat(fields.has("email")).isTrue();
+        assertThat(fields.has("customerName")).isFalse();
+        assertThat(fields.has("phone")).isFalse();
+    }
+
+    @Test
+    void gatewayGetsOrderCodeAndDescription() {
+        var o = createOrder(t, h);
+        assertThat(gateway.requests().getLast().orderCode()).isEqualTo(o.text("code"));
+        assertThat(gateway.requests().getLast().description()).isEqualTo("Vé xem phim · 2 ghế");
+    }
+
+    @Test
     void createOrderTwiceReturnsSameOrder() {
         var a = createOrder(t, h);
         var b = createOrder(t, h);
