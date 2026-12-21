@@ -57,6 +57,29 @@ class AdminReportApiTest extends BookingTestBase {
     }
 
     @Test
+    void ordersListMatchesDetailForEachOrder() {
+        var t = tenant();
+        var st1 = openShowtime(t, 3);
+        var st2 = openShowtime(t, 3);
+        var ids = new java.util.ArrayList<String>();
+        ids.add(paidOnlineOrder(t, st1, st1.seat(1)).text("id"));
+        clock.advance(1, java.time.temporal.ChronoUnit.SECONDS);
+        ids.add(paidOnlineOrder(t, st2, st2.seat(1), st2.seat(2)).text("id"));
+        clock.advance(1, java.time.temporal.ChronoUnit.SECONDS);
+        ids.add(paidOnlineOrder(t, st1, st1.seat(2)).text("id"));
+        var owner = TestHttp.bearer(staffJwt(t, "TENANT_OWNER"));
+        var r = http.get("/api/v1/booking/admin/orders", owner);
+        assertThat(r.body().path("total").asLong()).isEqualTo(3L);
+        var items = r.body().path("items");
+        assertThat(items.size()).isEqualTo(3);
+        for (int i = 0; i < 3; i++) {
+            assertThat(items.get(i).path("id").asString()).isEqualTo(ids.get(2 - i));
+            var detail = http.get("/api/v1/booking/admin/orders/" + ids.get(2 - i), owner).body().path("order");
+            assertThat(items.get(i)).isEqualTo(detail);
+        }
+    }
+
+    @Test
     void managerScopedToOwnCinema() {
         var t = tenant();
         var st1 = openShowtime(t, 3);

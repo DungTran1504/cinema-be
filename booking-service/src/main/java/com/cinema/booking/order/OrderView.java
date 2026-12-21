@@ -9,10 +9,11 @@ public record OrderView(UUID id, String code, String status, String channel, UUI
                         String customerName, String phone, String email, ShowtimeInfo showtime, List<OrderSeat> seats,
                         List<TicketView> tickets, String qr) {
 
-    public record ShowtimeInfo(UUID id, String movieTitle, String cinemaName, String roomName, Instant startsAt) {
+    public record ShowtimeInfo(UUID id, String movieTitle, String cinemaName, String roomName, Instant startsAt, String format,
+                               String language, String ageRating, String posterUrl) {
     }
 
-    public record OrderSeat(UUID seatId, String label, long price) {
+    public record OrderSeat(UUID seatId, String label, long price, String type) {
     }
 
     public record TicketView(UUID id, String seatLabel, String status, String qr) {

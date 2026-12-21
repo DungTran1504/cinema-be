@@ -35,6 +35,34 @@ class OrderApiTest extends BookingTestBase {
     }
 
     @Test
+    void orderViewHasMovieSnapshotAndSeatType() {
+        var o = createOrder(t, h);
+        assertThat(o.status()).isEqualTo(201);
+        for (var v : java.util.List.of(o, getOrder(t, h, o.text("id")))) {
+            var s = v.body().path("showtime");
+            assertThat(s.path("format").asString()).isEqualTo("2D");
+            assertThat(s.path("language").asString()).isEqualTo("SUB");
+            assertThat(s.path("ageRating").asString()).isEqualTo("T13");
+            assertThat(s.path("posterUrl").asString()).isEqualTo("https://img.example.com/htcc.jpg");
+            var types = new java.util.HashMap<String, String>();
+            v.body().path("seats").forEach(x -> types.put(x.path("label").asString(), x.path("type").asString()));
+            assertThat(types).containsExactlyInAnyOrderEntriesOf(java.util.Map.of("A1", "NORMAL", "A2", "VIP"));
+        }
+    }
+
+    @Test
+    void legacyInventoryWithoutSnapshotStillWorks() {
+        var old = openShowtimeLegacy(t, 3);
+        var o = createOrder(t, holdOnline(t, old, old.seat(1)));
+        assertThat(o.status()).isEqualTo(201);
+        var s = o.body().path("showtime");
+        for (String f : java.util.List.of("format", "language", "ageRating", "posterUrl")) {
+            assertThat(s.path(f).isNull()).as(f).isTrue();
+        }
+        assertThat(o.body().path("seats").get(0).path("type").asString()).isEqualTo("NORMAL");
+    }
+
+    @Test
     void createOrderTwiceReturnsSameOrder() {
         var a = createOrder(t, h);
         var b = createOrder(t, h);

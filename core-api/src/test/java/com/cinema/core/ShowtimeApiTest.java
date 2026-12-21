@@ -58,6 +58,21 @@ class ShowtimeApiTest extends CoreTestBase {
     }
 
     @Test
+    void openSendsMovieSnapshot() {
+        var m = http.post("/api/v1/core/admin/movies", Map.of("title", "Phim Có Poster", "durationMinutes", 98, "ageRating", "T13",
+                "status", "NOW_SHOWING", "posterUrl", "https://img.example.com/htcc.jpg"), TestHttp.bearer(tenant.ownerToken()));
+        assertThat(m.status()).isEqualTo(201);
+        UUID id = createShowtime(tenant.ownerToken(), room, UUID.fromString(m.text("id")), "2030-12-12T19:30:00+07:00");
+        open(tenant.ownerToken(), id);
+        InventoryPayload p = bookingSync.inventory(id);
+        var pub = http.get("/api/v1/core/public/showtimes/" + id, Map.of("X-Tenant", tenant.slug()));
+        assertThat(p.format()).isEqualTo(pub.text("format"));
+        assertThat(p.language()).isEqualTo(pub.text("language"));
+        assertThat(p.ageRating()).isEqualTo("T13");
+        assertThat(p.posterUrl()).isEqualTo("https://img.example.com/htcc.jpg");
+    }
+
+    @Test
     void openSendsInventoryWithBlockedBrokenSeatsAndPrices() {
         UUID id = createShowtime(tenant.ownerToken(), room, movie128, "2030-12-12T19:30:00+07:00");
         var r = open(tenant.ownerToken(), id);

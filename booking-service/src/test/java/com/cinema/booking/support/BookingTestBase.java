@@ -79,6 +79,15 @@ public abstract class BookingTestBase {
 
     /** Mở bán một suất: ghế 0 thường 75k, ghế 1 VIP 95k, còn lại thường; {@code blocked} ghế cuối bị khóa. */
     protected Opened openShowtime(TenantRef t, int seats, int blocked, Instant startsAt) {
+        return openShowtime(t, seats, blocked, startsAt, true);
+    }
+
+    /** Mở bán như core-api trước bản vá 4b: không có thông tin phim chụp lại. */
+    protected Opened openShowtimeLegacy(TenantRef t, int seats) {
+        return openShowtime(t, seats, 0, clock.instant().plusSeconds(3 * 24 * 3600), false);
+    }
+
+    private Opened openShowtime(TenantRef t, int seats, int blocked, Instant startsAt, boolean movieSnapshot) {
         UUID showtimeId = UUID.randomUUID();
         UUID cinemaId = UUID.randomUUID();
         List<UUID> seatIds = new ArrayList<>();
@@ -114,6 +123,12 @@ public abstract class BookingTestBase {
         }
         body.put("rowLabels", labels);
         body.put("seats", list);
+        if (movieSnapshot) {
+            body.put("format", "2D");
+            body.put("language", "SUB");
+            body.put("ageRating", "T13");
+            body.put("posterUrl", "https://img.example.com/htcc.jpg");
+        }
         lastInventoryBody = body;
         var r = http.put("/internal/showtimes/" + showtimeId + "/inventory", body, internal());
         if (r.status() != 204) {
