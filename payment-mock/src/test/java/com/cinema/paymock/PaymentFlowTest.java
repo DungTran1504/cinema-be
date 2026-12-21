@@ -59,6 +59,57 @@ class PaymentFlowTest extends PaymockTestBase {
                 .contains("status=CANCELLED").contains("paymentId=" + p.text("paymentId"));
     }
 
+    private String page(String paymentId) throws Exception {
+        var res = HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/pay/" + paymentId)).build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(res.statusCode()).isEqualTo(200);
+        return res.body();
+    }
+
+    @Test
+    void payPageFollowsGatewayDesign() throws Exception {
+        var p = create(createBody(190_000, "MX-7K3Q9P", "Vé xem phim · 2 ghế"));
+        assertThat(page(p.text("paymentId"))).contains("Môi trường thử nghiệm — không trừ tiền thật", "«Tên nền tảng» Pay", "Thanh toán cho",
+                "Rạp Mây Xanh", "190.000 ₫", "MX-7K3Q9P", "Vé xem phim · 2 ghế", "Giao dịch hết hạn sau", "Thanh toán thành công",
+                "Thanh toán thất bại", "Hủy và quay về rạp", "/assets/tokens.css");
+    }
+
+    @Test
+    void payPageWithoutCodeShowsOrderRef() throws Exception {
+        String body = createBody(170_000);
+        var p = create(body);
+        assertThat(page(p.text("paymentId"))).contains(JSON.readTree(body).path("orderRef").asString()).doesNotContain("Nội dung");
+    }
+
+    @Test
+    void endedPaymentShowsResultAndReturnLink() throws Exception {
+        var p = create();
+        var client = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
+        client.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/pay/" + p.text("paymentId") + "/cancel"))
+                .POST(HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.discarding());
+        assertThat(page(p.text("paymentId"))).contains("Giao dịch đã hủy", "Quay về trang của rạp", "status=CANCELLED")
+                .doesNotContain("Thanh toán thành công");
+    }
+
+    @Test
+    void displayFieldsTooLongRejected() {
+        var r = create(createBody(170_000, "M".repeat(33), null));
+        assertThat(r.status()).isEqualTo(400);
+        assertThat(r.code()).isEqualTo("VALIDATION_FAILED");
+        assertThat(create(createBody(170_000, null, "x".repeat(201))).status()).isEqualTo(400);
+    }
+
+    @Test
+    void staticAssetsServed() throws Exception {
+        var css = HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/assets/tokens.css")).build(),
+                HttpResponse.BodyHandlers.discarding());
+        assertThat(css.statusCode()).isEqualTo(200);
+        assertThat(css.headers().firstValue("Content-Type").orElse("")).startsWith("text/css");
+        var font = HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create("http://localhost:" + port
+                + "/assets/fonts/plus-jakarta-sans-vietnamese-400-normal.woff2")).build(), HttpResponse.BodyHandlers.discarding());
+        assertThat(font.statusCode()).isEqualTo(200);
+    }
+
     @Test
     void payPageRenders() throws Exception {
         var p = create();
