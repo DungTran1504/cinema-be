@@ -147,4 +147,23 @@ class HoldApiTest extends BookingTestBase {
                 java.util.Map.of());
         assertThat(r.status()).isEqualTo(403);
     }
+
+    @Test
+    void getHoldReturnsLatestOrderId() {
+        var h = holdOnline(t, st, st.seat(1), st.seat(2));
+        String path = "/api/v1/booking/holds/" + h.text("holdId");
+        var hdr = java.util.Map.of("X-Tenant", t.slug(), "X-Hold-Token", h.text("holdToken"));
+        assertThat(http.get(path, hdr).body().path("orderId").isNull()).isTrue();
+        var a = createOrder(t, h);
+        var g = http.get(path, hdr);
+        assertThat(g.text("status")).isEqualTo("CONVERTED");
+        assertThat(g.text("orderId")).isEqualTo(a.text("id"));
+        webhook(t, a, "CANCELLED");
+        g = http.get(path, hdr);
+        assertThat(g.text("status")).isEqualTo("ACTIVE");
+        assertThat(g.text("orderId")).isEqualTo(a.text("id"));
+        clock.advance(1, ChronoUnit.SECONDS);
+        var b = createOrder(t, h);
+        assertThat(http.get(path, hdr).text("orderId")).isEqualTo(b.text("id"));
+    }
 }

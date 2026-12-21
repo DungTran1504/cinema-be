@@ -276,4 +276,19 @@ class OrderApiTest extends BookingTestBase {
         assertThat(OwnerSql.string("select note from order_event where order_id = ? and status = 'CANCELLED'", id))
                 .isEqualTo("Khách hủy đơn để đổi ghế");
     }
+
+    @Test
+    void paymentStatusTellsFailedFromCancelled() {
+        var o = createOrder(t, h);
+        assertThat(o.text("paymentStatus")).isEqualTo("PENDING");
+        webhook(t, o, "FAILED");
+        var failed = getOrder(t, h, o.text("id"));
+        assertThat(failed.text("status")).isEqualTo("CANCELLED");
+        assertThat(failed.text("paymentStatus")).isEqualTo("FAILED");
+
+        var h2 = holdOnline(t, st, st.seat(5));
+        var o2 = createOrder(t, h2);
+        webhook(t, o2, "CANCELLED");
+        assertThat(getOrder(t, h2, o2.text("id")).text("paymentStatus")).isEqualTo("CANCELLED");
+    }
 }

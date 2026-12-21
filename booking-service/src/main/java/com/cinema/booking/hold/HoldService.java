@@ -74,7 +74,7 @@ public class HoldService {
         take(showtimeId, holdId, seats, heldBy(owner), expires, now);
         events.changed(showtimeId, changes(seats, SeatStatus.HELD, heldBy(owner)));
         count("success");
-        return new HoldResult(holdId, token, expires, seats, "ACTIVE");
+        return new HoldResult(holdId, token, expires, seats, "ACTIVE", null);
     }
 
     @Transactional
@@ -128,7 +128,9 @@ public class HoldService {
         TenantContext.require();
         HoldRow h = verified(holdId, owner);
         String status = h.status().equals("ACTIVE") && !h.expiresAt().isAfter(clock.instant()) ? "EXPIRED" : h.status();
-        return new HoldResult(h.id(), null, h.expiresAt(), seatsOf(holdId), status);
+        UUID orderId = jdbc.sql("select id from orders where hold_id = ? order by created_at desc limit 1").param(holdId)
+                .query(UUID.class).optional().orElse(null);
+        return new HoldResult(h.id(), null, h.expiresAt(), seatsOf(holdId), status, orderId);
     }
 
     /** Nhả ghế HELD quá hạn và đánh dấu lượt giữ hết hạn của một suất (job nền). Trả số ghế được nhả. */
@@ -244,7 +246,7 @@ public class HoldService {
     }
 
     private HoldResult result(HoldRow h, String token) {
-        return new HoldResult(h.id(), token, h.expiresAt(), seatsOf(h.id()), h.status());
+        return new HoldResult(h.id(), token, h.expiresAt(), seatsOf(h.id()), h.status(), null);
     }
 
     private static List<UUID> distinct(List<UUID> seatIds) {

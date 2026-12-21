@@ -37,6 +37,7 @@ class WebhookApiTest extends BookingTestBase {
         assertThat(v.text("qr")).startsWith("O.");
         assertThat(v.body().path("tickets").get(0).path("qr").asString()).startsWith("T.");
         assertThat(statusOf(st.showtimeId(), st.seat(1))).isEqualTo("SOLD");
+        assertThat(v.body().path("refundedAt").isNull()).isTrue();
     }
 
     @Test
@@ -83,6 +84,20 @@ class WebhookApiTest extends BookingTestBase {
         assertThat(orderStatus()).isEqualTo("REFUNDED");
         assertThat(gateway.refunds()).contains(o.text("paymentId"));
         assertThat(statusOf(st.showtimeId(), st.seat(2))).isEqualTo("AVAILABLE");
+    }
+
+    @Test
+    void refundedOrderHasRefundedAt() {
+        UUID orderId = UUID.fromString(o.text("id"));
+        OwnerSql.update("update orders set status = 'EXPIRED' where id = ?", orderId);
+        OwnerSql.update("""
+                update seat_inventory set status = 'AVAILABLE', hold_id = null, held_by = null, hold_expires_at = null
+                where showtime_id = ? and seat_id in (?, ?)""", st.showtimeId(), st.seat(1), st.seat(2));
+        assertThat(holdOnline(t, st, st.seat(1)).status()).isEqualTo(201);
+        webhook(t, o, "SUCCESS");
+        var v = getOrder(t, h, o.text("id"));
+        assertThat(v.text("status")).isEqualTo("REFUNDED");
+        assertThat(java.time.Instant.parse(v.text("refundedAt"))).isEqualTo(clock.instant());
     }
 
     @Test

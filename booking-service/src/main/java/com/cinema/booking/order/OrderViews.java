@@ -19,10 +19,10 @@ public class OrderViews {
 
     private record Head(UUID id, UUID tenantId, String code, String status, String channel, UUID cinemaId, long amount, String method,
                         Instant payExp, Instant created, Instant paid, String name, String phone, String email,
-                        OrderView.ShowtimeInfo showtime) {
+                        OrderView.ShowtimeInfo showtime, Instant updated) {
     }
 
-    private record Pay(String id, String url) {
+    private record Pay(String id, String url, String status) {
     }
 
     private record TicketRow(UUID orderId, UUID id, String seatLabel, String status) {
@@ -67,7 +67,8 @@ public class OrderViews {
                         Sql.instant(rs, "paid_at"), rs.getString("customer_name"), rs.getString("phone"), rs.getString("email"),
                         new OrderView.ShowtimeInfo(rs.getObject("showtime_id", UUID.class), rs.getString("movie_title"),
                                 rs.getString("cinema_name"), rs.getString("room_name"), Sql.instant(rs, "starts_at"), rs.getString("format"),
-                                rs.getString("language"), rs.getString("age_rating"), rs.getString("poster_url"))))
+                                rs.getString("language"), rs.getString("age_rating"), rs.getString("poster_url")),
+                        Sql.instant(rs, "updated_at")))
                 .list().forEach(h -> heads.put(h.id(), h));
         Map<UUID, List<OrderView.OrderSeat>> seats = new HashMap<>();
         jdbc.sql("""
@@ -87,16 +88,16 @@ public class OrderViews {
                 .list().forEach(t -> tickets.computeIfAbsent(t.orderId(), k -> new ArrayList<>()).add(t));
         Map<UUID, Pay> pays = new HashMap<>();
         jdbc.sql("""
-                        select distinct on (order_id) order_id, provider_payment_id, pay_url
+                        select distinct on (order_id) order_id, provider_payment_id, pay_url, status
                         from payment where order_id = any(?) order by order_id, created_at desc""")
                 .param(arr)
-                .query((rs, i) -> new PayRow(rs.getObject("order_id", UUID.class), new Pay(rs.getString("provider_payment_id"), rs.getString("pay_url"))))
+                .query((rs, i) -> new PayRow(rs.getObject("order_id", UUID.class), new Pay(rs.getString("provider_payment_id"), rs.getString("pay_url"), rs.getString("status"))))
                 .list().forEach(r -> pays.put(r.orderId(), r.pay()));
         List<OrderView> out = new ArrayList<>();
         for (UUID id : ids) {
             Head h = heads.get(id);
             if (h != null) {
-                out.add(view(h, seats.getOrDefault(id, List.of()), tickets.getOrDefault(id, List.of()), pays.getOrDefault(id, new Pay(null, null))));
+                out.add(view(h, seats.getOrDefault(id, List.of()), tickets.getOrDefault(id, List.of()), pays.getOrDefault(id, new Pay(null, null, null))));
             }
         }
         return out;
@@ -109,6 +110,7 @@ public class OrderViews {
                 .toList();
         return new OrderView(h.id(), h.code(), h.status(), h.channel(), h.cinemaId(), h.amount(), h.method(), pay.id(), pay.url(), h.payExp(),
                 h.created(), h.paid(), h.name(), h.phone(), h.email(), h.showtime(), seats, tickets,
-                paid ? qr.forOrder(h.tenantId(), h.id()) : null);
+                paid ? qr.forOrder(h.tenantId(), h.id()) : null, pay.status(),
+                h.status().equals(OrderStatus.REFUNDED.name()) ? h.updated() : null);
     }
 }
