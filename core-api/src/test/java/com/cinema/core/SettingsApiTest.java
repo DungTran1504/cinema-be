@@ -42,6 +42,22 @@ class SettingsApiTest extends CoreTestBase {
     }
 
     @Test
+    void onlineSalesFlagSavedSyncedAndPublic() {
+        var auth = TestHttp.bearer(tenant.ownerToken());
+        assertThat(http.get("/api/v1/core/admin/settings", auth).body().path("onlineSalesEnabled").asBoolean()).isTrue();
+        var r = http.put("/api/v1/core/admin/settings", Map.of("holdMinutes", 10, "maxSeatsPerHold", 8, "brandColor", "#FF6600",
+                "onlineSalesEnabled", false), auth);
+        assertThat(r.status()).isEqualTo(200);
+        assertThat(bookingSync.last().onlineSalesEnabled()).isFalse();
+        assertThat(http.get("/api/v1/core/public/tenant", Map.of("X-Tenant", tenant.slug())).body().path("onlineSalesEnabled").asBoolean())
+                .isFalse();
+        // PUT không gửi khoá ⇒ giữ giá trị cũ
+        http.put("/api/v1/core/admin/settings", Map.of("holdMinutes", 10, "maxSeatsPerHold", 8, "brandColor", "#FF6600"), auth);
+        assertThat(http.get("/api/v1/core/admin/settings", auth).body().path("onlineSalesEnabled").asBoolean()).isFalse();
+        assertThat(bookingSync.last().onlineSalesEnabled()).isFalse();
+    }
+
+    @Test
     void managerCannotChangeSettings() {
         var r = http.put("/api/v1/core/admin/settings", Map.of("holdMinutes", 12, "maxSeatsPerHold", 6),
                 TestHttp.bearer(jwt(tenant, "CINEMA_MANAGER")));

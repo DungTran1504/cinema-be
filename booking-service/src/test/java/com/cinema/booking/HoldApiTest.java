@@ -31,6 +31,21 @@ class HoldApiTest extends BookingTestBase {
     }
 
     @Test
+    void onlineSalesPausedBlocksOnlineHoldsNotCounter() {
+        var h = holdOnline(t, st, st.seat(1));
+        assertThat(h.status()).isEqualTo(201);
+        setOnlineSales(t, false);
+        var blocked = holdOnline(t, st, st.seat(2));
+        assertThat(blocked.status()).isEqualTo(409);
+        assertThat(blocked.code()).isEqualTo("ONLINE_SALES_PAUSED");
+        var add = addSeats(t, h, st.seat(3));
+        assertThat(add.status()).isEqualTo(409);
+        assertThat(add.code()).isEqualTo("ONLINE_SALES_PAUSED");
+        assertThat(removeSeat(t, h, st.seat(1)).status()).isEqualTo(200);
+        assertThat(holdAsCashier(t, UUID.randomUUID(), st, st.seat(3)).status()).isEqualTo(201);
+    }
+
+    @Test
     void secondCustomerGetsSeatUnavailable() {
         holdOnline(t, st, st.seat(1));
         var e = holdOnline(t, st, st.seat(1));

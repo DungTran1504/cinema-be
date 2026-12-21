@@ -186,10 +186,17 @@ public class HoldService {
         if (tenant.status() == TenantStatus.LOCKED && owner instanceof HoldOwner.Online) {
             throw new ApiException(HttpStatus.FORBIDDEN, "TENANT_LOCKED", "Rạp đang tạm ngưng bán vé trực tuyến");
         }
+        if (!tenant.onlineSalesEnabled() && owner instanceof HoldOwner.Online) {
+            throw onlineSalesPaused();
+        }
         if (!"ON_SALE".equals(locked.salesStatus()) || !now.isBefore(locked.salesCloseAt())) {
             count("closed");
             throw new ApiException(HttpStatus.CONFLICT, "SALES_CLOSED", "Suất chiếu đã ngừng bán");
         }
+    }
+
+    public static ApiException onlineSalesPaused() {
+        return new ApiException(HttpStatus.CONFLICT, "ONLINE_SALES_PAUSED", "Rạp đang tạm ngưng bán vé online");
     }
 
     private void take(UUID showtimeId, UUID holdId, List<UUID> seats, HeldBy heldBy, Instant expires, Instant now) {

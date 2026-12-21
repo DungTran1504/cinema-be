@@ -53,16 +53,19 @@ public class SettingsController {
             throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Cài đặt chưa hợp lệ", Map.of("fields", fields));
         }
         UUID id = TenantContext.require();
-        jdbc.sql("update tenant set logo_url = ?, brand_color = ?, hold_minutes = ?, max_seats_per_hold = ? where id = ?")
-                .params(r.logoUrl(), r.brandColor(), r.holdMinutes(), r.maxSeatsPerHold(), id).update();
+        // onlineSalesEnabled null ⇒ giữ giá trị cũ
+        jdbc.sql("""
+                        update tenant set logo_url = ?, brand_color = ?, hold_minutes = ?, max_seats_per_hold = ?,
+                            online_sales_enabled = coalesce(?, online_sales_enabled) where id = ?""")
+                .params(r.logoUrl(), r.brandColor(), r.holdMinutes(), r.maxSeatsPerHold(), r.onlineSalesEnabled(), id).update();
         tenants.syncTenant(id);
         return load(id);
     }
 
     private SettingsView load(UUID id) {
-        return jdbc.sql("select logo_url, brand_color, hold_minutes, max_seats_per_hold from tenant where id = ?").param(id)
+        return jdbc.sql("select logo_url, brand_color, hold_minutes, max_seats_per_hold, online_sales_enabled from tenant where id = ?").param(id)
                 .query((rs, i) -> new SettingsView(rs.getString("logo_url"), rs.getString("brand_color"), rs.getInt("hold_minutes"),
-                        rs.getInt("max_seats_per_hold")))
+                        rs.getInt("max_seats_per_hold"), rs.getBoolean("online_sales_enabled")))
                 .single();
     }
 }

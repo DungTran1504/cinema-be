@@ -55,6 +55,16 @@ class InternalSyncApiTest extends BookingTestBase {
     }
 
     @Test
+    void tenantSyncWithoutOnlineSalesDefaultsEnabled() {
+        var t = tenant();
+        var r = http.put("/internal/tenants/" + t.id(), Map.of("id", t.id(), "slug", t.slug(), "name", "X", "status", "ACTIVE",
+                "holdMinutes", 10, "maxSeatsPerHold", 8, "merchantCode", t.merchantCode(), "merchantSecret", t.merchantSecret()), internal());
+        assertThat(r.status()).isEqualTo(204);
+        var st = openShowtime(t, 5);
+        assertThat(holdOnline(t, st, st.seat(1)).status()).isEqualTo(201);
+    }
+
+    @Test
     void snapshotEndpointReturnsSeatsWithoutTenantHeader() {
         var t = tenant();
         var st = openShowtime(t, 4);

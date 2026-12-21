@@ -35,6 +35,29 @@ class OrderApiTest extends BookingTestBase {
     }
 
     @Test
+    void pausedBlocksNewOnlineOrder() {
+        setOnlineSales(t, false);
+        var o = createOrder(t, h);
+        assertThat(o.status()).isEqualTo(409);
+        assertThat(o.code()).isEqualTo("ONLINE_SALES_PAUSED");
+        assertThat(gateway.requests()).isEmpty();
+    }
+
+    @Test
+    void pausedStillReturnsExistingOrderAndAppliesWebhook() {
+        var o = createOrder(t, h);
+        assertThat(o.status()).isEqualTo(201);
+        setOnlineSales(t, false);
+        var again = createOrder(t, h);
+        assertThat(again.status()).isEqualTo(200);
+        assertThat(again.text("id")).isEqualTo(o.text("id"));
+        webhook(t, o, "SUCCESS");
+        assertThat(getOrder(t, h, o.text("id")).text("status")).isEqualTo("PAID");
+        var lookup = http.post("/api/v1/booking/tickets/lookup", java.util.Map.of("code", o.text("code"), "phone", "0901234567"), t.header());
+        assertThat(lookup.status()).isEqualTo(200);
+    }
+
+    @Test
     void orderViewHasMovieSnapshotAndSeatType() {
         var o = createOrder(t, h);
         assertThat(o.status()).isEqualTo(201);

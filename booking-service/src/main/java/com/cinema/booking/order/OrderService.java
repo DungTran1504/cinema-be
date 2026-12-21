@@ -81,7 +81,7 @@ public class OrderService {
         TenantRef tenant = tenants.get(TenantContext.require());
         info.validate();
         returnUrls.check(returnUrl, tenant.slug());
-        Reservation r = tx.execute(s -> reserve(s, holdId, token, info));
+        Reservation r = tx.execute(s -> reserve(s, holdId, token, info, tenant));
         LogFields.put(LogFields.ORDER, r.orderId());
         if (r.existing()) {
             return new Created(awaitPayUrl(r.orderId()), false);
@@ -148,7 +148,8 @@ public class OrderService {
         });
     }
 
-    private Reservation reserve(org.springframework.transaction.TransactionStatus status, UUID holdId, String token, CustomerInfo info) {
+    private Reservation reserve(org.springframework.transaction.TransactionStatus status, UUID holdId, String token, CustomerInfo info,
+                                TenantRef tenant) {
         HoldService.HoldRow h = holds.verified(holdId, new HoldOwner.Online(token));
         var locked = finalizer.lockSale(h.showtimeId());
         jdbc.sql("select id from hold where id = ? for update").param(holdId).query(UUID.class).single();
@@ -157,6 +158,9 @@ public class OrderService {
         if (existing.isPresent()) {
             status.setRollbackOnly();
             return new Reservation(existing.get(), true, 0, null, 0);
+        }
+        if (!tenant.onlineSalesEnabled()) {
+            throw HoldService.onlineSalesPaused();
         }
         if (!"ON_SALE".equals(locked.salesStatus())) {
             throw OrderFinalizer.salesClosed();
