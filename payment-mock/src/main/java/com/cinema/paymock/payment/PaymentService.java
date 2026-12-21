@@ -102,6 +102,12 @@ public class PaymentService {
         return "REFUNDED";
     }
 
+    /** Merchant hủy giao dịch đang chờ; đã xong thì giữ nguyên và trả trạng thái hiện tại. */
+    public String cancelSigned(String id, String merchantCode, String signature) {
+        getSigned(id, merchantCode, signature);
+        return complete(id, "cancel").status();
+    }
+
     /** Khách bấm (hoặc k6 giả lập) kết quả. Lặp lại thì giữ nguyên kết quả đầu. */
     @Transactional
     public Payment complete(String id, String action) {

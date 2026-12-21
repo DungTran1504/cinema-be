@@ -138,14 +138,44 @@ public class OrderService {
     public OrderView get(UUID orderId, String token) {
         TenantContext.require();
         return tx.execute(s -> {
-            UUID holdId = jdbc.sql("select hold_id from orders where id = ?").param(orderId).query(UUID.class).optional()
-                    .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Không tìm thấy đơn"));
-            String hash = jdbc.sql("select token_hash from hold where id = ?").param(holdId).query(String.class).optional().orElse(null);
-            if (hash == null || token == null || !hash.equals(HoldTokens.hash(token))) {
-                throw new ApiException(HttpStatus.FORBIDDEN, "HOLD_FORBIDDEN", "Đơn không thuộc về bạn");
-            }
+            checkToken(orderId, token);
             return views.load(orderId);
         });
+    }
+
+    private void checkToken(UUID orderId, String token) {
+        UUID holdId = jdbc.sql("select hold_id from orders where id = ?").param(orderId).query(UUID.class).optional()
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Không tìm thấy đơn"));
+        String hash = jdbc.sql("select token_hash from hold where id = ?").param(holdId).query(String.class).optional().orElse(null);
+        if (hash == null || token == null || !hash.equals(HoldTokens.hash(token))) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "HOLD_FORBIDDEN", "Đơn không thuộc về bạn");
+        }
+    }
+
+    /** Khách hủy đơn chờ trả để đổi ghế: hủy ở cổng trước, rồi mới trả ghế (không gọi mạng khi giữ khoá). */
+    public OrderView cancelOnline(UUID orderId, String token) {
+        TenantRef tenant = tenants.get(TenantContext.require());
+        String paymentId = tx.execute(s -> {
+            checkToken(orderId, token);
+            String status = jdbc.sql("select status from orders where id = ?").param(orderId).query(String.class).single();
+            if (!OrderStatus.PENDING_PAYMENT.name().equals(status)) {
+                throw new ApiException(HttpStatus.CONFLICT, "ORDER_NOT_PENDING", "Đơn không còn chờ thanh toán");
+            }
+            return jdbc.sql("select provider_payment_id from payment where order_id = ?").param(orderId).query(String.class).optional()
+                    .orElseThrow(OrderService::paymentPending);
+        });
+        String gatewayStatus;
+        try {
+            gatewayStatus = gateway.cancel(tenant.merchantCode(), tenant.merchantSecret(), paymentId);
+        } catch (RuntimeException e) {
+            log.warn("Hủy thanh toán lỗi cho đơn {}: {}", orderId, e.toString());
+            throw new ApiException(HttpStatus.BAD_GATEWAY, "PAYMENT_GATEWAY_UNAVAILABLE", "Cổng thanh toán đang bận, vui lòng thử lại");
+        }
+        if ("SUCCESS".equals(gatewayStatus)) {
+            throw new ApiException(HttpStatus.CONFLICT, "ORDER_ALREADY_PAID", "Đơn đã được thanh toán");
+        }
+        finalizer.cancelByCustomer(orderId);
+        return tx.execute(s -> views.load(orderId));
     }
 
     private Reservation reserve(org.springframework.transaction.TransactionStatus status, UUID holdId, String token, CustomerInfo info,

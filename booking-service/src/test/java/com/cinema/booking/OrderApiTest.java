@@ -3,8 +3,10 @@ package com.cinema.booking;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.cinema.booking.support.BookingTestBase;
+import com.cinema.testsupport.OwnerSql;
 import com.cinema.testsupport.TestResponse;
 import java.time.temporal.ChronoUnit;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -198,5 +200,80 @@ class OrderApiTest extends BookingTestBase {
         assertThat(b.status()).isEqualTo(200);
         assertThat(b.text("id")).isEqualTo(a.text("id"));
         assertThat(b.text("payUrl")).isNotBlank();
+    }
+
+    private TestResponse cancel(TestResponse hold, String orderId, String token) {
+        return http.post("/api/v1/booking/orders/" + orderId + "/cancel", null, Map.of("X-Tenant", t.slug(), "X-Hold-Token", token));
+    }
+
+    private TestResponse getHold(TestResponse hold) {
+        return http.get("/api/v1/booking/holds/" + hold.text("holdId"), Map.of("X-Tenant", t.slug(), "X-Hold-Token", hold.text("holdToken")));
+    }
+
+    @Test
+    void customerCancelReturnsSeatsToHold() {
+        var o = createOrder(t, h);
+        var c = cancel(h, o.text("id"), h.text("holdToken"));
+        assertThat(c.status()).isEqualTo(200);
+        assertThat(c.text("status")).isEqualTo("CANCELLED");
+        assertThat(gateway.cancels()).containsExactly(o.text("paymentId"));
+        var hold = getHold(h);
+        assertThat(hold.status()).isEqualTo(200);
+        assertThat(hold.text("status")).isEqualTo("ACTIVE");
+        assertThat(hold.text("expiresAt")).isEqualTo(h.text("expiresAt"));
+        assertThat(hold.body().path("seatIds")).hasSize(2);
+        assertThat(statusOf(st.showtimeId(), st.seat(1))).isEqualTo("HELD");
+        var again = createOrder(t, h);
+        assertThat(again.status()).isEqualTo(201);
+        assertThat(again.text("id")).isNotEqualTo(o.text("id"));
+    }
+
+    @Test
+    void cancelAfterHoldExpiredFreesSeats() {
+        var o = createOrder(t, h);
+        clock.advance(11, ChronoUnit.MINUTES);
+        assertThat(cancel(h, o.text("id"), h.text("holdToken")).status()).isEqualTo(200);
+        assertThat(statusOf(st.showtimeId(), st.seat(1))).isEqualTo("AVAILABLE");
+        assertThat(OwnerSql.string("select status from hold where id = ?", java.util.UUID.fromString(h.text("holdId")))).isEqualTo("EXPIRED");
+    }
+
+    @Test
+    void cancelWhenGatewaySaysPaidIs409() {
+        var o = createOrder(t, h);
+        gateway.setStatus(o.text("paymentId"), "SUCCESS");
+        var c = cancel(h, o.text("id"), h.text("holdToken"));
+        assertThat(c.status()).isEqualTo(409);
+        assertThat(c.code()).isEqualTo("ORDER_ALREADY_PAID");
+        assertThat(getOrder(t, h, o.text("id")).text("status")).isEqualTo("PENDING_PAYMENT");
+    }
+
+    @Test
+    void cancelRejections() {
+        var o = createOrder(t, h);
+        var other = holdOnline(t, st, st.seat(5));
+        var bad = cancel(h, o.text("id"), other.text("holdToken"));
+        assertThat(bad.status()).isEqualTo(403);
+        assertThat(bad.code()).isEqualTo("HOLD_FORBIDDEN");
+        gateway.failCancelOnce();
+        var down = cancel(h, o.text("id"), h.text("holdToken"));
+        assertThat(down.status()).isEqualTo(502);
+        assertThat(down.code()).isEqualTo("PAYMENT_GATEWAY_UNAVAILABLE");
+        assertThat(getOrder(t, h, o.text("id")).text("status")).isEqualTo("PENDING_PAYMENT");
+        webhook(t, o, "SUCCESS");
+        var paid = cancel(h, o.text("id"), h.text("holdToken"));
+        assertThat(paid.status()).isEqualTo(409);
+        assertThat(paid.code()).isEqualTo("ORDER_NOT_PENDING");
+    }
+
+    @Test
+    void lateCancelledWebhookAfterCustomerCancelIsStale() {
+        var o = createOrder(t, h);
+        assertThat(cancel(h, o.text("id"), h.text("holdToken")).status()).isEqualTo(200);
+        assertThat(webhook(t, o, "CANCELLED").status()).isEqualTo(200);
+        assertThat(getOrder(t, h, o.text("id")).text("status")).isEqualTo("CANCELLED");
+        var id = java.util.UUID.fromString(o.text("id"));
+        assertThat(OwnerSql.count("select count(*) from order_event where order_id = ? and status = 'CANCELLED'", id)).isEqualTo(1);
+        assertThat(OwnerSql.string("select note from order_event where order_id = ? and status = 'CANCELLED'", id))
+                .isEqualTo("Khách hủy đơn để đổi ghế");
     }
 }
