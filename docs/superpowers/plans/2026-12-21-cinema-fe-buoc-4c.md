@@ -43,7 +43,7 @@
 | 10 | Hết vé + `Còn vé hôm nay` | `GET /booking/showtimes/{id}/seats` (không ghế `AVAILABLE`) + `/public/showtimes?cinemaId&date&movieId` + `availability` (màn 3 đã tải cho hàng chip) | OK |
 | 10 | Lỗi mạng | `ApiError.code = 'NETWORK'` | OK |
 
-**Cần người dùng chốt trước khi chạy** (đề xuất mặc định đã viết vào các task):
+**Đã chốt với người dùng 21/12: cả 4 câu theo đề xuất** (đã viết vào các task):
 1. **Khách tự hủy đơn để đổi ghế (Task 2, Task 10):** spec §5.10 coi tính năng mới là thiếu lớn, phải hỏi. Đề xuất **làm trong 4c**: không có nó, nút `Quay lại chọn ghế` ở màn 4 (đơn đã tạo) dẫn tới ngõ cụt 15 phút. Không đồng ý ⇒ bỏ Task 2; Task 10 chỉ còn nút `Tiếp tục thanh toán` và câu mô tả thay ở Global Constraints; bỏ Review Focus 5.
 2. **Khôi phục khi mất `cb-order` (Task 3, Task 7):** đề xuất **B: `HoldResult.orderId`**, FE tự tìm lại đơn, điền sẵn + khoá ô như đơn đã lưu. Phương án A (không sửa backend): lượt giữ `CONVERTED` mà không có đơn đã lưu ⇒ hiện form trống, bỏ đồng hồ, dòng gợi ý "nhập lại thông tin"; bấm Thanh toán thì `POST /orders` trả đúng đơn cũ (thông tin mới gõ bị bỏ qua). Chọn A ⇒ bỏ phần `orderId` ở Task 3; Task 7 dùng `findOrderByHold` làm nguồn duy nhất.
 3. **Phạm vi tạm ngưng bán online (Task 5):** đề xuất thay **cả màn 1–4** bằng trang `Rạp tạm ngưng bán vé online` như `d2-Special`; tra cứu và các màn `/don/:id/*` vẫn mở. Khác: vẫn hiện lịch chiếu, chỉ chặn ở bước giữ ghế.
@@ -117,7 +117,7 @@
 - [ ] **Step 6:** Lệnh Step 4 ⇒ PASS. Rồi `./mvnw -q -pl core-api,booking-service -am test` ⇒ xanh.
 - [ ] **Step 7:** Commit `Cờ bán online ở cài đặt rạp: đồng bộ sang booking-service, tắt thì chặn giữ ghế và tạo đơn online (đơn đã tạo, quầy, tra cứu vẫn chạy)`.
 
-### Task 2: cinema-be — khách tự hủy đơn chờ trả (payment-mock hủy giao dịch, ghế về lượt giữ) — *cần chốt câu 1*
+### Task 2: cinema-be — khách tự hủy đơn chờ trả (payment-mock hủy giao dịch, ghế về lượt giữ) — *câu 1 đã chốt: làm*
 
 **Files:**
 - Modify `payment-mock/src/main/java/com/cinema/paymock/payment/PaymentApiController.java`, `payment/PaymentService.java`
@@ -134,7 +134,7 @@
   3. Giao dịch ghi: `OrderFinalizer.cancelByCustomer(UUID orderId)` — `lockSale` + `lockOrder`; còn `PENDING_PAYMENT` thì `cancelToHold(o, "Khách hủy đơn để đổi ghế")` (còn hạn giữ ⇒ ghế về `HELD`, lượt giữ `ACTIVE`; hết ⇒ nhả); `update payment set status = 'CANCELLED' where provider_payment_id = ? and status = 'PENDING'`. Webhook `CANCELLED` của cổng tới trước hay sau đều ra cùng kết quả.
 - Không bị chặn bởi cờ bán online (Task 1).
 
-- [ ] **Step 1: Hỏi người dùng** câu 1 nếu chưa chốt. Không làm ⇒ bỏ qua cả task, ghi vào HANDOFF.
+- [ ] **Step 1:** Câu 1 đã chốt 21/12: làm trong 4c (không cần hỏi lại).
 - [ ] **Step 2: Test đỏ.**
   - `PaymentFlowTest.merchantCancelPendingPayment`: tạo, `POST /api/payments/{id}/cancel` (`signed(id)`) ⇒ `status = CANCELLED`; `drain()` ⇒ `receiver.statuses()` là `["CANCELLED"]`; `GET /pay/{id}` chứa `Giao dịch đã hủy`.
   - `PaymentFlowTest.merchantCancelAfterSuccessKeepsSuccess`: `simulate(id, "success")` rồi cancel ⇒ `SUCCESS`. `merchantCancelBadSignatureIs401`.
