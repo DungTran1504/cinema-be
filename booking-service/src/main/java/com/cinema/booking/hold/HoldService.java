@@ -29,6 +29,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class HoldService {
 
+    public static final int COUNTER_MAX_SEATS = 20;
+
     public record HoldRow(UUID id, UUID showtimeId, String ownerType, UUID ownerRef, String tokenHash, String status, Instant expiresAt) {
     }
 
@@ -57,8 +59,9 @@ public class HoldService {
         LogFields.put(LogFields.SHOWTIME, showtimeId);
         rejectTaken(showtimeId, seats, now);
         lockForSale(showtimeId, now, tenant, owner);
-        if (seats.size() > tenant.maxSeatsPerHold()) {
-            throw maxExceeded(tenant);
+        int max = maxSeats(tenant, owner);
+        if (seats.size() > max) {
+            throw maxExceeded(max);
         }
         UUID holdId = UUID.randomUUID();
         LogFields.put(LogFields.HOLD, holdId);
@@ -86,8 +89,9 @@ public class HoldService {
         h = lockActive(holdId, now);
         List<UUID> current = seatsOf(holdId);
         List<UUID> added = distinct(seatIds).stream().filter(s -> !current.contains(s)).toList();
-        if (current.size() + added.size() > tenant.maxSeatsPerHold()) {
-            throw maxExceeded(tenant);
+        int max = maxSeats(tenant, owner);
+        if (current.size() + added.size() > max) {
+            throw maxExceeded(max);
         }
         if (added.isEmpty()) {
             return result(h, null);
@@ -264,10 +268,14 @@ public class HoldService {
         return owner instanceof HoldOwner.Counter ? HeldBy.COUNTER : HeldBy.ONLINE;
     }
 
-    private ApiException maxExceeded(TenantRef tenant) {
+    private static int maxSeats(TenantRef tenant, HoldOwner owner) {
+        return owner instanceof HoldOwner.Counter ? Math.max(COUNTER_MAX_SEATS, tenant.maxSeatsPerHold()) : tenant.maxSeatsPerHold();
+    }
+
+    private ApiException maxExceeded(int max) {
         count("max_exceeded");
         return new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, "MAX_SEATS_EXCEEDED",
-                "Mỗi lượt chỉ giữ tối đa " + tenant.maxSeatsPerHold() + " ghế", Map.of("max", tenant.maxSeatsPerHold()));
+                "Mỗi lượt chỉ giữ tối đa " + max + " ghế", Map.of("max", max));
     }
 
     private void count(String result) {

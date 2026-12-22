@@ -9,6 +9,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.IntStream;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
@@ -105,9 +106,11 @@ public class OrderViews {
 
     private OrderView view(Head h, List<OrderView.OrderSeat> seats, List<TicketRow> rows, Pay pay) {
         boolean paid = h.status().equals(OrderStatus.PAID.name());
-        List<OrderView.TicketView> tickets = rows.stream()
-                .map(t -> new OrderView.TicketView(t.id(), t.seatLabel(), t.status(), paid ? qr.forTicket(h.tenantId(), t.id()) : null))
-                .toList();
+        List<OrderView.TicketView> tickets = IntStream.range(0, rows.size()).mapToObj(i -> {
+            TicketRow t = rows.get(i);
+            return new OrderView.TicketView(t.id(), t.seatLabel(), t.status(), paid ? qr.forTicket(h.tenantId(), t.id()) : null,
+                    h.code() + "-" + (i + 1));
+        }).toList();
         return new OrderView(h.id(), h.code(), h.status(), h.channel(), h.cinemaId(), h.amount(), h.method(), pay.id(), pay.url(), h.payExp(),
                 h.created(), h.paid(), h.name(), h.phone(), h.email(), h.showtime(), seats, tickets,
                 paid ? qr.forOrder(h.tenantId(), h.id()) : null, pay.status(),

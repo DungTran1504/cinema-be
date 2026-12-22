@@ -52,11 +52,19 @@ public class CounterSaleService {
         UUID tenantId = TenantContext.require();
         HoldService.HoldRow h = holds.verified(holdId, new HoldOwner.Counter(cashierId));
         var locked = finalizer.lockSale(h.showtimeId());
+        jdbc.sql("select id from hold where id = ? for update").param(holdId).query(UUID.class).single();
+        h = holds.verified(holdId, new HoldOwner.Counter(cashierId));
+        // Mất phản hồi rồi bấm lại: trả đúng đơn đã thu tiền, kể cả khi suất đã ngừng bán.
+        if (h.status().equals("CONVERTED")) {
+            var sold = jdbc.sql("select id from orders where hold_id = ? and channel = 'COUNTER' and status = 'PAID'")
+                    .param(holdId).query(UUID.class).optional();
+            if (sold.isPresent()) {
+                return views.load(sold.get());
+            }
+        }
         if (!"ON_SALE".equals(locked.salesStatus())) {
             throw OrderFinalizer.salesClosed();
         }
-        jdbc.sql("select id from hold where id = ? for update").param(holdId).query(UUID.class).single();
-        h = holds.verified(holdId, new HoldOwner.Counter(cashierId));
         Instant now = clock.instant();
         if (!h.status().equals("ACTIVE") || !h.expiresAt().isAfter(now)) {
             throw new ApiException(HttpStatus.GONE, "HOLD_EXPIRED", "Lượt giữ ghế đã hết hạn");

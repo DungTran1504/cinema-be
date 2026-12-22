@@ -16,6 +16,7 @@ public record OrderView(UUID id, String code, String status, String channel, UUI
     public record OrderSeat(UUID seatId, String label, long price, String type) {
     }
 
-    public record TicketView(UUID id, String seatLabel, String status, String qr) {
+    /** code: mã in trên vé, {@code <mã đơn>-<thứ tự theo nhãn ghế>}. */
+    public record TicketView(UUID id, String seatLabel, String status, String qr, String code) {
     }
 }
