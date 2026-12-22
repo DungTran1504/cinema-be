@@ -173,7 +173,8 @@ class CheckinApiTest extends BookingTestBase {
         var paid = paidOnlineOrder(t, st, st.seat(1));
         var unpaid = createOrder(t, holdOnline(t, st, st.seat(2)));
         var other = tenant();
-        var foreign = paidOnlineOrder(other, openShowtime(other, 5));
+        var otherShow = openShowtime(other, 5);
+        var foreign = paidOnlineOrder(other, otherShow, otherShow.seat(1));
         for (String code : List.of("ABCD", "ZZZZZZZZ", paid.text("code") + "-9", paid.text("code") + "-0", unpaid.text("code"),
                 foreign.text("code"))) {
             var r = scan(t, Map.of("code", code));
@@ -181,6 +182,44 @@ class CheckinApiTest extends BookingTestBase {
             assertThat(r.text("result")).as(code).isEqualTo("INVALID");
         }
         assertThat(ticketStatus(paid)).isEqualTo("VALID");
+        assertThat(ticketStatus(foreign)).isEqualTo("VALID");
+    }
+
+    @Test
+    void typedTicketCodeToleratesDash() {
+        var t = tenant();
+        for (String dash : List.of("", " ", "–", "—", " - ")) {
+            var st = openShowtime(t, 2);
+            var o = paidOnlineOrder(t, st, st.seat(1));
+            var r = scan(t, Map.of("code", o.text("code") + dash + "1"));
+            assertThat(r.text("result")).as("gạch [%s]", dash).isEqualTo("VALID");
+        }
+    }
+
+    /** Thứ tự nhãn theo DB (A1, A10, A2) khác thứ tự giữ: mã in và mã soát phải ra cùng ghế. */
+    @Test
+    void everyPrintedCodeOpensItsOwnSeat() {
+        var t = tenant();
+        var st = openShowtime(t, 12);
+        var o = paidOnlineOrder(t, st, st.seat(2), st.seat(10), st.seat(1));
+        assertThat(o.body().path("tickets").size()).isEqualTo(3);
+        for (var ticket : o.body().path("tickets")) {
+            var r = scan(t, Map.of("code", ticket.path("code").asString()));
+            assertThat(r.text("result")).isEqualTo("VALID");
+            assertThat(r.body().path("seatLabels").get(0).asString()).isEqualTo(ticket.path("seatLabel").asString());
+        }
+    }
+
+    @Test
+    void otherCinemaCheckerNeverUsesTicket() {
+        var t = tenant();
+        var st = openShowtime(t, 5);
+        var o = paidOnlineOrder(t, st, st.seat(1));
+        var jwt = TestHttp.bearer(staffJwt(t, "TICKET_CHECKER", UUID.randomUUID()));
+        for (var body : List.of(Map.of("qr", o.text("qr")), Map.of("code", o.text("code")))) {
+            assertThat(http.post("/api/v1/booking/checkin", body, jwt).text("result")).isEqualTo("WRONG_SHOWTIME");
+            assertThat(ticketStatus(o)).isEqualTo("VALID");
+        }
     }
 
     @Test

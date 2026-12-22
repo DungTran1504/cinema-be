@@ -22,7 +22,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class CheckinService {
 
-    private static final Pattern CODE = Pattern.compile("^([A-Z0-9]{8})(?:-(\\d{1,3}))?$");
+    /** Mã đơn luôn 8 ký tự nên số thứ tự gõ thiếu gạch vẫn hiểu được. */
+    private static final Pattern CODE = Pattern.compile("^([A-Z0-9]{8})(?:[-–—]?(\\d{1,3}))?$");
 
     private record TicketRow(UUID id, UUID orderId, UUID showtimeId, String label, String status, Instant usedAt, int guests) {
     }
@@ -97,11 +98,11 @@ public class CheckinService {
         }
         return jdbc.sql("""
                         select count(*) filter (where t.status = 'USED') as used,
-                               count(*) filter (where t.status <> 'VOID') as sold,
+                               count(*) as sold,
                                coalesce(sum(case when si.seat_type = 'COUPLE' then 2 else 1 end) filter (where t.status = 'USED'), 0) as guests_in,
-                               coalesce(sum(case when si.seat_type = 'COUPLE' then 2 else 1 end) filter (where t.status <> 'VOID'), 0) as guests
+                               coalesce(sum(case when si.seat_type = 'COUPLE' then 2 else 1 end), 0) as guests
                         from ticket t left join seat_inventory si on si.showtime_id = t.showtime_id and si.seat_id = t.seat_id
-                        where t.showtime_id = any(?)""")
+                        where t.showtime_id = any(?) and t.status <> 'VOID'""")
                 .param(ids)
                 .query((rs, i) -> new CheckinStats(rs.getLong("used"), rs.getLong("sold"), rs.getLong("guests_in"), rs.getLong("guests")))
                 .single();
