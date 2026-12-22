@@ -6,11 +6,32 @@ import com.cinema.booking.support.BookingTestBase;
 import com.cinema.common.time.CinemaTime;
 import com.cinema.testsupport.OwnerSql;
 import com.cinema.testsupport.TestHttp;
+import com.cinema.testsupport.TestResponse;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
 class AdminReportApiTest extends BookingTestBase {
+
+    private TestResponse summary(TenantRef t, Opened st, String date) {
+        return http.get("/api/v1/booking/admin/reports/summary?cinemaId=" + st.cinemaId() + "&date=" + date,
+                TestHttp.bearer(staffJwt(t, "TENANT_OWNER")));
+    }
+
+    private TestResponse revenue7d(TenantRef t, Opened st) {
+        return http.get("/api/v1/booking/admin/reports/revenue-7d?cinemaId=" + st.cinemaId(), TestHttp.bearer(staffJwt(t, "TENANT_OWNER")));
+    }
+
+    /** Mỗi lần mở bán sinh một cụm mới: gộp về cụm của {@code to}, làm trước khi đặt đơn. */
+    private static void sameCinema(Opened to, Opened... others) {
+        for (var o : others) {
+            OwnerSql.update("update showtime_state set cinema_id = ? where showtime_id = ?", to.cinemaId(), o.showtimeId());
+        }
+    }
+
+    private void paidAt(TestResponse order, String instant) {
+        OwnerSql.update("update orders set paid_at = ? where id = ?", Instant.parse(instant), UUID.fromString(order.text("id")));
+    }
 
     @Test
     void summarySplitsOnlineAndCounter() {
@@ -110,5 +131,167 @@ class AdminReportApiTest extends BookingTestBase {
         paidOnlineOrder(t, st, st.seat(1), st.seat(2));
         var r = http.get("/internal/stats/tickets?from=" + clock.instant().minusSeconds(3600), internal());
         assertThat(r.body().path(t.id().toString()).asLong()).isEqualTo(2L);
+    }
+
+    @Test
+    void summaryShowsStatusFormatAndRevenuePerShowtime() {
+        clock.setInstant(Instant.parse("2030-12-12T10:00:00Z"));
+        var t = tenant();
+        var a = openShowtime(t, 6, 0, Instant.parse("2030-12-12T10:30:00Z"));
+        var b = openShowtime(t, 6, 0, Instant.parse("2030-12-12T13:00:00Z"));
+        // 00:30 ngày 13 giờ VN, theo UTC vẫn là ngày 12.
+        var c = openShowtime(t, 6, 0, Instant.parse("2030-12-12T17:30:00Z"));
+        sameCinema(a, b, c);
+        paidOnlineOrder(t, a, a.seat(1), a.seat(2));
+        UUID cashier = UUID.randomUUID();
+        counterOrder(t, cashier, holdAsCashier(t, cashier, b, b.seat(3)), "CASH");
+        clock.setInstant(Instant.parse("2030-12-12T11:00:00Z"));
+        var s = summary(t, a, "2030-12-12").body();
+        var shows = s.path("showtimes");
+        assertThat(shows.size()).isEqualTo(2);
+        assertThat(shows.get(0).path("showtimeId").asString()).isEqualTo(a.showtimeId().toString());
+        assertThat(shows.get(0).path("salesStatus").asString()).isEqualTo("CLOSED");
+        assertThat(shows.get(0).path("revenue").asLong()).isEqualTo(170_000L);
+        assertThat(shows.get(0).path("sold").asLong()).isEqualTo(2L);
+        assertThat(shows.get(1).path("salesStatus").asString()).isEqualTo("ON_SALE");
+        assertThat(shows.get(1).path("revenue").asLong()).isEqualTo(75_000L);
+        for (var show : shows) {
+            assertThat(show.path("format").asString()).isEqualTo("2D");
+            assertThat(show.path("language").asString()).isEqualTo("SUB");
+            assertThat(show.path("ageRating").asString()).isEqualTo("T13");
+            assertThat(show.path("total").asLong()).isEqualTo(6L);
+        }
+        assertThat(s.path("onSale").asLong()).isEqualTo(1L);
+        assertThat(s.path("onSaleNextDay").asLong()).isEqualTo(1L);
+        assertThat(Instant.parse(s.path("asOf").asString())).isEqualTo(clock.instant());
+    }
+
+    @Test
+    void summarySkipsCancelledShowtimes() {
+        clock.setInstant(Instant.parse("2030-12-12T10:00:00Z"));
+        var t = tenant();
+        var a = openShowtime(t, 6, 0, Instant.parse("2030-12-12T10:30:00Z"));
+        var b = openShowtime(t, 6, 0, Instant.parse("2030-12-12T13:00:00Z"));
+        sameCinema(a, b);
+        OwnerSql.update("update showtime_state set sales_status = 'CANCELLED' where showtime_id = ?", b.showtimeId());
+        var s = summary(t, a, "2030-12-12").body();
+        assertThat(s.path("showtimes").size()).isEqualTo(1);
+        assertThat(s.path("showtimes").get(0).path("showtimeId").asString()).isEqualTo(a.showtimeId().toString());
+        assertThat(s.path("onSale").asLong()).isEqualTo(1L);
+    }
+
+    @Test
+    void summaryComparesSameWeekdayUpToSameTime() {
+        clock.setInstant(Instant.parse("2030-12-12T10:00:00Z"));
+        var t = tenant();
+        // 7 ghế, 1 ghế khóa: còn 6 ghế bán được.
+        var st = openShowtime(t, 7, 1, Instant.parse("2030-12-12T14:00:00Z"));
+        var cancelled = openShowtime(t, 6, 0, Instant.parse("2030-12-12T15:00:00Z"));
+        sameCinema(st, cancelled);
+        OwnerSql.update("update showtime_state set sales_status = 'CANCELLED' where showtime_id = ?", cancelled.showtimeId());
+        paidAt(paidOnlineOrder(t, st, st.seat(1), st.seat(2)), "2030-12-12T11:00:00Z");
+        paidAt(paidOnlineOrder(t, st, st.seat(3)), "2030-12-12T13:00:00Z");
+        clock.setInstant(Instant.parse("2030-12-19T12:00:00Z"));
+        var p = summary(t, st, "2030-12-19").body().path("previous");
+        assertThat(p.path("date").asString()).isEqualTo("2030-12-12");
+        assertThat(p.path("revenue").asLong()).isEqualTo(170_000L);
+        assertThat(p.path("soldSeats").asLong()).isEqualTo(2L);
+        assertThat(p.path("totalSeats").asLong()).isEqualTo(6L);
+        // Xem lại ngày đã qua: so với trọn ngày tuần trước.
+        clock.setInstant(Instant.parse("2030-12-25T02:00:00Z"));
+        p = summary(t, st, "2030-12-19").body().path("previous");
+        assertThat(p.path("revenue").asLong()).isEqualTo(245_000L);
+        assertThat(p.path("soldSeats").asLong()).isEqualTo(3L);
+    }
+
+    @Test
+    void summaryCountsNoSeatOrders() {
+        clock.setInstant(Instant.parse("2030-12-12T10:00:00Z"));
+        var t = tenant();
+        var st = openShowtime(t, 6, 0, Instant.parse("2030-12-12T14:00:00Z"));
+        var o = paidOnlineOrder(t, st, st.seat(1), st.seat(2));
+        UUID id = UUID.fromString(o.text("id"));
+        // 00:30 ngày 12 giờ VN, theo UTC vẫn là ngày 11.
+        OwnerSql.update("update orders set status = 'REFUNDED', paid_at = null, updated_at = ? where id = ?",
+                Instant.parse("2030-12-11T17:30:00Z"), id);
+        var n = summary(t, st, "2030-12-12").body().path("noSeat");
+        assertThat(n.path("orders").asLong()).isEqualTo(1L);
+        assertThat(n.path("pending").asLong()).isZero();
+        assertThat(n.path("amount").asLong()).isEqualTo(170_000L);
+        assertThat(n.path("latestCode").asString()).isEqualTo(o.text("code"));
+
+        OwnerSql.update("update orders set status = 'PAID_NO_SEAT' where id = ?", id);
+        n = summary(t, st, "2030-12-12").body().path("noSeat");
+        assertThat(n.path("orders").asLong()).isEqualTo(1L);
+        assertThat(n.path("pending").asLong()).isEqualTo(1L);
+
+        OwnerSql.update("update orders set updated_at = ? where id = ?", Instant.parse("2030-12-11T16:59:59Z"), id);
+        n = summary(t, st, "2030-12-12").body().path("noSeat");
+        assertThat(n.path("orders").asLong()).isZero();
+        assertThat(n.path("amount").asLong()).isZero();
+        assertThat(n.has("latestCode")).isTrue();
+        assertThat(n.path("latestCode").isNull()).isTrue();
+    }
+
+    @Test
+    void revenue7dSplitsChannels() {
+        clock.setInstant(Instant.parse("2030-12-12T10:00:00Z"));
+        var t = tenant();
+        var st = openShowtime(t, 6, 0, Instant.parse("2030-12-12T14:00:00Z"));
+        paidOnlineOrder(t, st, st.seat(1), st.seat(2));
+        UUID cashier = UUID.randomUUID();
+        counterOrder(t, cashier, holdAsCashier(t, cashier, st, st.seat(3)), "CASH");
+        var days = revenue7d(t, st).body();
+        assertThat(days.size()).isEqualTo(7);
+        for (int i = 0; i < 6; i++) {
+            assertThat(days.get(i).path("date").asString()).isEqualTo("2030-12-" + String.format("%02d", 6 + i));
+            for (String field : new String[] {"online", "counter", "revenue"}) {
+                assertThat(days.get(i).has(field)).as(field).isTrue();
+                assertThat(days.get(i).path(field).asLong()).as(field).isZero();
+            }
+        }
+        var today = days.get(6);
+        assertThat(today.path("date").asString()).isEqualTo("2030-12-12");
+        assertThat(today.path("online").asLong()).isEqualTo(170_000L);
+        assertThat(today.path("counter").asLong()).isEqualTo(75_000L);
+        assertThat(today.path("revenue").asLong()).isEqualTo(245_000L);
+    }
+
+    @Test
+    void reportsForbiddenOutsideScope() {
+        var t = tenant();
+        var st = openShowtime(t, 3);
+        String today = CinemaTime.businessDate(clock.instant()).toString();
+        for (String jwt : new String[] {staffJwt(t, "CINEMA_MANAGER", UUID.randomUUID()), staffJwt(t, "CASHIER", st.cinemaId())}) {
+            for (String path : new String[] {"summary?date=" + today + "&", "revenue-7d?"}) {
+                var r = http.get("/api/v1/booking/admin/reports/" + path + "cinemaId=" + st.cinemaId(), TestHttp.bearer(jwt));
+                assertThat(r.status()).isEqualTo(403);
+                assertThat(r.text("code")).isEqualTo("FORBIDDEN");
+            }
+        }
+    }
+
+    @Test
+    void reportsHideOtherTenants() {
+        clock.setInstant(Instant.parse("2030-12-12T10:00:00Z"));
+        var t = tenant();
+        var st = openShowtime(t, 6, 0, Instant.parse("2030-12-12T14:00:00Z"));
+        paidOnlineOrder(t, st, st.seat(1));
+        var noSeat = paidOnlineOrder(t, st, st.seat(2));
+        OwnerSql.update("update orders set status = 'PAID_NO_SEAT' where id = ?", UUID.fromString(noSeat.text("id")));
+        // Chủ rạp khác có quyền mọi cụm nên chỉ còn RLS chặn.
+        var other = tenant();
+        var s = summary(other, st, "2030-12-12").body();
+        assertThat(s.path("revenue").asLong()).isZero();
+        assertThat(s.path("showtimes").size()).isZero();
+        assertThat(s.path("onSale").asLong()).isZero();
+        assertThat(s.path("noSeat").path("orders").asLong()).isZero();
+        clock.setInstant(Instant.parse("2030-12-19T12:00:00Z"));
+        var p = summary(other, st, "2030-12-19").body().path("previous");
+        assertThat(p.path("date").asString()).isEqualTo("2030-12-12");
+        assertThat(p.path("revenue").asLong()).isZero();
+        assertThat(p.path("soldSeats").asLong()).isZero();
+        assertThat(p.path("totalSeats").asLong()).isZero();
+        assertThat(revenue7d(other, st).body()).allSatisfy(d -> assertThat(d.path("revenue").asLong()).isZero());
     }
 }
