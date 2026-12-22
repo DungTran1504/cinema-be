@@ -35,6 +35,7 @@ class AdminReportApiTest extends BookingTestBase {
 
     @Test
     void summarySplitsOnlineAndCounter() {
+        clock.setInstant(Instant.parse("2030-12-12T05:00:00Z"));
         var t = tenant();
         var st = openShowtime(t, 6, 0, clock.instant().plusSeconds(3600));
         paidOnlineOrder(t, st, st.seat(1), st.seat(2));
