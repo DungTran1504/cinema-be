@@ -92,7 +92,7 @@ Thứ tự làm cũng đã cân nhắc: **(A) theo đúng `PROGRESS.md` bước 
 
 - Lib `realtime`: WebSocket thuần tới `/ws`, theo spec §9: gửi `subscribe` theo `showtimeId` → nhận `snapshot` (+`version`) → `delta`. Lệch `version` (không phải cũ + 1) ⇒ xin lại snapshot; đồng bộ định kỳ ~30 giây; ping ~25 giây; nhận `{"type":"reconnect"}` hoặc mất kết nối ⇒ nối lại với độ trễ ngẫu nhiên tăng dần rồi subscribe lại.
 - Xuất ra signal trạng thái ghế và trạng thái kết nối (`live` / `reconnecting`) cho SeatMap và LiveIndicator.
-- OccupancyBar ở Tổng quan **không dùng WebSocket** *(lựa chọn của mình)*: gateway giới hạn 5 suất mỗi kết nối (`realtime.max-subscriptions`) và 20 kết nối mỗi IP, trong khi một rạp có hơn 5 suất mỗi ngày. Thay vào đó, hỏi `GET /booking/showtimes/availability?ids=…` khoảng 15 giây một lần. Không phải sửa backend. Tab ẩn (`visibilitychange`) thì dừng hỏi; hiện lại thì hỏi ngay.
+- OccupancyBar ở Tổng quan **không dùng WebSocket** *(lựa chọn của mình)*: gateway giới hạn 5 suất mỗi kết nối (`realtime.max-subscriptions`) và 20 kết nối mỗi IP, trong khi một rạp có hơn 5 suất mỗi ngày. Thay vào đó, hỏi `GET /booking/showtimes/availability?ids=…` khoảng 15 giây một lần. Không phải sửa backend. Tab ẩn (`visibilitychange`) thì dừng hỏi; hiện lại thì hỏi ngay. *(Bước 6a: hỏi `reports/summary` thay cho `availability`, cùng nhịp, để thẻ số, biểu đồ và bảng lấy chung một nguồn.)*
 
 ### 5.7 Chạy local
 
