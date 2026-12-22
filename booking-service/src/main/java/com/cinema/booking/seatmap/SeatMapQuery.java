@@ -87,10 +87,13 @@ public class SeatMapQuery {
         return readTx.execute(st -> jdbc.sql("""
                         select showtime_id,
                                count(*) filter (where status = 'AVAILABLE' or (status = 'HELD' and hold_expires_at < ?)) as available,
-                               count(*) filter (where status <> 'BLOCKED') as total
+                               count(*) filter (where status <> 'BLOCKED') as total,
+                               count(*) filter (where status = 'SOLD') as sold,
+                               count(*) filter (where status = 'PENDING_PAYMENT' or (status = 'HELD' and hold_expires_at >= ?)) as held
                         from seat_inventory where showtime_id = any(?) group by showtime_id""")
-                .params(Sql.ts(now), showtimeIds.toArray(UUID[]::new))
-                .query((rs, i) -> new Availability(rs.getObject("showtime_id", UUID.class), rs.getLong("available"), rs.getLong("total")))
+                .params(Sql.ts(now), Sql.ts(now), showtimeIds.toArray(UUID[]::new))
+                .query((rs, i) -> new Availability(rs.getObject("showtime_id", UUID.class), rs.getLong("available"), rs.getLong("total"),
+                        rs.getLong("sold"), rs.getLong("held")))
                 .list());
     }
 

@@ -166,4 +166,20 @@ class HoldApiTest extends BookingTestBase {
         var b = createOrder(t, h);
         assertThat(http.get(path, hdr).text("orderId")).isEqualTo(b.text("id"));
     }
+
+    @Test
+    void counterMayHoldTwentySeats() {
+        var big = openShowtime(t, 25);
+        UUID cashier = UUID.randomUUID();
+        var h = holdAsCashier(t, cashier, big, big.seatIds().subList(0, 20).toArray(UUID[]::new));
+        assertThat(h.status()).isEqualTo(201);
+        var e = http.post("/api/v1/booking/holds/" + h.text("holdId") + "/seats", java.util.Map.of("seatIds", java.util.List.of(big.seat(21))),
+                com.cinema.testsupport.TestHttp.bearer(cashierJwt(t, cashier)));
+        assertThat(e.status()).isEqualTo(422);
+        assertThat(e.code()).isEqualTo("MAX_SEATS_EXCEEDED");
+        assertThat(e.body().path("details").path("max").asInt()).isEqualTo(20);
+        var online = holdOnline(t, st, st.seatIds().subList(0, 9).toArray(UUID[]::new));
+        assertThat(online.status()).isEqualTo(422);
+        assertThat(online.body().path("details").path("max").asInt()).isEqualTo(8);
+    }
 }

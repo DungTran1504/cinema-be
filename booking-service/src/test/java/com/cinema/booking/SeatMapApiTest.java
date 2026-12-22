@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.cinema.booking.support.BookingTestBase;
 import com.cinema.testsupport.OwnerSql;
 import com.cinema.testsupport.TestResponse;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -82,5 +83,27 @@ class SeatMapApiTest extends BookingTestBase {
         redisTemplate.delete(com.cinema.booking.seatmap.SeatMapQuery.cacheKey(st.showtimeId()));
         assertThat(get("/api/v1/booking/showtimes/" + st.showtimeId() + "/seats", t.header()).status()).isEqualTo(200);
         assertThat(redisTemplate.hasKey(com.cinema.booking.seatmap.SeatMapQuery.cacheKey(st.showtimeId()))).isFalse();
+    }
+
+    @Test
+    void availabilitySplitsSoldAndHeld() {
+        var t = tenant();
+        var st = openShowtime(t, 20, 1, clock.instant().plusSeconds(86400));
+        UUID cashier = UUID.randomUUID();
+        var h = holdAsCashier(t, cashier, st, st.seat(1), st.seat(2));
+        assertThat(counterOrder(t, cashier, h, "CASH").status()).isEqualTo(201);
+        assertThat(holdOnline(t, st, st.seat(3), st.seat(4), st.seat(5)).status()).isEqualTo(201);
+        assertAvailability(t, st, 2, 3, 14, 19);
+        clock.advance(11, ChronoUnit.MINUTES);
+        assertAvailability(t, st, 2, 0, 17, 19);
+        // Ghế chờ thanh toán vẫn tính là đang giữ.
+        OwnerSql.update("update seat_inventory set status = 'PENDING_PAYMENT' where showtime_id = ? and seat_id = ?", st.showtimeId(), st.seat(6));
+        assertAvailability(t, st, 2, 1, 16, 19);
+    }
+
+    private void assertAvailability(TenantRef t, Opened st, long sold, long held, long available, long total) {
+        var a = http.get("/api/v1/booking/showtimes/availability?ids=" + st.showtimeId(), t.header()).body().get(0);
+        assertThat(java.util.List.of(a.path("sold").asLong(-1), a.path("held").asLong(-1), a.path("available").asLong(), a.path("total").asLong()))
+                .as("sold, held, available, total").containsExactly(sold, held, available, total);
     }
 }
