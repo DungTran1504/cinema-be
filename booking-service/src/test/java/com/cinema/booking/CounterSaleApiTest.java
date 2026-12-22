@@ -142,4 +142,14 @@ class CounterSaleApiTest extends BookingTestBase {
         assertThat(other.status()).isEqualTo(403);
         assertThat(other.code()).isEqualTo("HOLD_FORBIDDEN");
     }
+
+    @Test
+    void ticketsHavePrintableCodes() {
+        var t = tenant();
+        var st = openShowtime(t, 5);
+        UUID cashier = UUID.randomUUID();
+        var o = counterOrder(t, cashier, holdAsCashier(t, cashier, st, st.seat(1), st.seat(2)), "CASH");
+        assertThat(o.body().path("tickets")).extracting(tk -> tk.path("code").asString())
+                .containsExactly(o.text("code") + "-1", o.text("code") + "-2");
+    }
 }

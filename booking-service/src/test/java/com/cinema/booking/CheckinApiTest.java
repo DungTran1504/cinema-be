@@ -6,6 +6,9 @@ import com.cinema.booking.support.BookingTestBase;
 import com.cinema.testsupport.OwnerSql;
 import java.util.List;
 import java.util.Queue;
+import com.cinema.testsupport.TestHttp;
+import com.cinema.testsupport.TestResponse;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.Executors;
@@ -122,5 +125,111 @@ class CheckinApiTest extends BookingTestBase {
         var jwt = staffJwt(t, "TICKET_CHECKER", UUID.randomUUID());
         var r = get("/api/v1/booking/checkin/stats?showtimeId=" + st.showtimeId(), com.cinema.testsupport.TestHttp.bearer(jwt));
         assertThat(r.status()).isEqualTo(403);
+    }
+
+    private TestResponse scan(TenantRef t, Map<String, Object> body) {
+        return http.post("/api/v1/booking/checkin", body, TestHttp.bearer(staffJwt(t, "TICKET_CHECKER")));
+    }
+
+    private static void makeCouple(Opened st, int seat) {
+        OwnerSql.update("update seat_inventory set seat_type = 'COUPLE' where showtime_id = ? and seat_id = ?", st.showtimeId(), st.seat(seat));
+    }
+
+    private static String ticketStatus(TestResponse order) {
+        return OwnerSql.string("select status from ticket where order_id = ?", UUID.fromString(order.text("id")));
+    }
+
+    @Test
+    void orderCodeChecksInWholeOrder() {
+        var t = tenant();
+        var st = openShowtime(t, 5);
+        var o = paidOnlineOrder(t, st, st.seat(1), st.seat(2));
+        String typed = " " + o.text("code").toLowerCase() + " ";
+        var r = scan(t, Map.of("code", typed));
+        assertThat(r.text("result")).isEqualTo("VALID");
+        assertThat(r.body().path("seatLabels").size()).isEqualTo(2);
+        var again = scan(t, Map.of("code", typed));
+        assertThat(again.text("result")).isEqualTo("ALREADY_USED");
+        assertThat(again.text("usedAt")).isNotBlank();
+    }
+
+    @Test
+    void ticketCodeChecksInOneSeat() {
+        var t = tenant();
+        var st = openShowtime(t, 5);
+        var o = paidOnlineOrder(t, st, st.seat(1), st.seat(2));
+        var second = o.body().path("tickets").get(1);
+        assertThat(second.path("code").asString()).isEqualTo(o.text("code") + "-2");
+        var r = scan(t, Map.of("code", second.path("code").asString()));
+        assertThat(r.text("result")).isEqualTo("VALID");
+        assertThat(r.body().path("seatLabels").size()).isEqualTo(1);
+        assertThat(r.body().path("seatLabels").get(0).asString()).isEqualTo(second.path("seatLabel").asString());
+    }
+
+    @Test
+    void unknownCodesAreInvalid() {
+        var t = tenant();
+        var st = openShowtime(t, 5);
+        var paid = paidOnlineOrder(t, st, st.seat(1));
+        var unpaid = createOrder(t, holdOnline(t, st, st.seat(2)));
+        var other = tenant();
+        var foreign = paidOnlineOrder(other, openShowtime(other, 5));
+        for (String code : List.of("ABCD", "ZZZZZZZZ", paid.text("code") + "-9", paid.text("code") + "-0", unpaid.text("code"),
+                foreign.text("code"))) {
+            var r = scan(t, Map.of("code", code));
+            assertThat(r.status()).as(code).isEqualTo(200);
+            assertThat(r.text("result")).as(code).isEqualTo("INVALID");
+        }
+        assertThat(ticketStatus(paid)).isEqualTo("VALID");
+    }
+
+    @Test
+    void showtimeListRejectsOtherDays() {
+        var t = tenant();
+        var a = openShowtime(t, 5);
+        var b = openShowtime(t, 5);
+        var o = paidOnlineOrder(t, b, b.seat(1));
+        var wrong = scan(t, Map.of("qr", o.text("qr"), "showtimeIds", List.of(a.showtimeId())));
+        assertThat(wrong.text("result")).isEqualTo("WRONG_SHOWTIME");
+        assertThat(scan(t, Map.of("code", o.text("code"), "showtimeIds", List.of())).text("result")).isEqualTo("WRONG_SHOWTIME");
+        assertThat(ticketStatus(o)).isEqualTo("VALID");
+        var ok = scan(t, Map.of("qr", o.text("qr"), "showtimeIds", List.of(a.showtimeId(), b.showtimeId())));
+        assertThat(ok.text("result")).isEqualTo("VALID");
+    }
+
+    @Test
+    void resultCarriesMovieOrderAndGuests() {
+        var t = tenant();
+        var st = openShowtime(t, 5);
+        makeCouple(st, 1);
+        var o = paidOnlineOrder(t, st, st.seat(1), st.seat(2));
+        var r = scan(t, Map.of("qr", o.text("qr")));
+        assertThat(r.text("result")).isEqualTo("VALID");
+        assertThat(r.text("movieTitle")).isEqualTo("Hành Tinh Cuối Cùng");
+        assertThat(r.text("cinemaName")).isEqualTo("Cụm 1");
+        assertThat(r.text("cinemaId")).isEqualTo(st.cinemaId().toString());
+        assertThat(r.text("orderCode")).isEqualTo(o.text("code"));
+        assertThat(r.body().path("guests").asInt()).isEqualTo(3);
+    }
+
+    @Test
+    void statsSumShowtimesAndGuests() {
+        var t = tenant();
+        var a = openShowtime(t, 5);
+        var b = openShowtime(t, 5);
+        makeCouple(a, 1);
+        var o = paidOnlineOrder(t, a, a.seat(1), a.seat(2));
+        paidOnlineOrder(t, b, b.seat(1));
+        assertThat(checkin(t, o.text("qr"), null).text("result")).isEqualTo("VALID");
+        String path = "/api/v1/booking/checkin/stats?showtimeId=" + a.showtimeId() + "," + b.showtimeId();
+        var s = get(path, TestHttp.bearer(staffJwt(t, "TICKET_CHECKER")));
+        assertThat(s.status()).isEqualTo(200);
+        assertThat(s.body().path("checkedIn").asLong()).isEqualTo(2L);
+        assertThat(s.body().path("sold").asLong()).isEqualTo(3L);
+        assertThat(s.body().path("guestsIn").asLong()).isEqualTo(3L);
+        assertThat(s.body().path("guests").asLong()).isEqualTo(4L);
+        assertThat(get(path + "," + UUID.randomUUID(), TestHttp.bearer(staffJwt(t, "TICKET_CHECKER"))).status()).isEqualTo(404);
+        // Một suất trong danh sách thuộc cụm khác ⇒ từ chối cả yêu cầu.
+        assertThat(get(path, TestHttp.bearer(staffJwt(t, "TICKET_CHECKER", a.cinemaId()))).status()).isEqualTo(403);
     }
 }
