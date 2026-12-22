@@ -46,9 +46,9 @@
 | Soát vé | `đã quét ở Cửa 1` | không lưu ai/ở đâu | Bỏ (cùng câu 3) |
 | Soát vé | `Vé đã bị hủy` | `VOID` có trong kết quả, nhưng **không luồng nào tạo vé `VOID`** (hủy suất bị chặn khi đã có vé, không có API hủy vé/hoàn tiền) | **Thiếu lớn (tính năng mới)** ⇒ vẫn dựng kết quả này, kiểm bằng SQL trên DB local; hủy vé không làm ở bước 5 (câu 6) |
 
-## Cần người dùng chốt
+## Đã chốt với người dùng 22/12: cả 6 câu theo đề xuất
 
-Các task viết theo đề xuất; đổi ý thì sửa theo dòng "Không đồng ý".
+Các task đã viết theo đề xuất.
 
 1. **Kéo màn Đăng nhập từ bước 6 lên bước 5 (Task 4).** Quầy và Soát vé đều cần JWT nhân viên; bước 6 mới có màn Đăng nhập. Đề xuất **làm luôn màn Đăng nhập thật** theo `d4-Login` cùng phiên, guard và hộp thoại hết phiên; khung thanh bên, Tổng quan và luồng "Đổi mật khẩu" vẫn để bước 6. Không đồng ý ⇒ Task 4 chỉ làm form tối giản, bước 6 dựng lại.
 2. **Quầy giữ tối đa bao nhiêu ghế mỗi đơn (Task 1).** Thiết kế ghi 20, backend đang dùng chung mức online (8). Đề xuất **20 ghế cho quầy** (`max(20, mức của rạp)`), online giữ nguyên. Không đồng ý ⇒ bỏ phần đó ở Task 1, FE dùng `TenantInfo.maxSeatsPerHold`.
