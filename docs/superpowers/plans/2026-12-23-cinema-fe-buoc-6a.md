@@ -52,9 +52,9 @@
 | Tạo suất | `Lưu nháp`, `Lưu và mở bán` | `POST /core/admin/showtimes` rồi `POST …/open` | OK |
 | Sửa/hủy | không vẽ chỗ bấm | `PUT /{id}` (chỉ nháp, 409 `SHOWTIME_NOT_DRAFT`), `POST /{id}/cancel` (409 `HAS_TICKETS`) | OK, thêm ngăn kéo (câu 4). `PUT` đọc trạng thái không khóa ⇒ có thể đè suất vừa mở bán; `open` đọc suất trước khi khóa ⇒ có thể bán theo giờ cũ: **thiếu nhỏ** ⇒ Task 2 |
 
-## Chờ người dùng chốt (7 câu)
+## Đã chốt với người dùng 22/12: cả 7 câu theo đề xuất
 
-Các task đã viết theo đề xuất.
+Các task đã viết theo đề xuất. Phần "Không đồng ý ⇒" giữ lại để tham khảo.
 
 1. **Menu của màn chưa có (Task 7).** Đề xuất **ẩn**; 6b, 6c mỗi màn xong thêm một dòng. 6a có Tổng quan, Lịch chiếu, Bán tại quầy, Soát vé. Lý do: không link chết, không nút mờ khó hiểu lúc demo. Không đồng ý ⇒ hiện đủ 10 mục, 6 mục chưa có mờ đi kèm chữ `Sắp có`.
 2. **Phần thiết kế chưa có chỗ dựa (Task 7, 8, 9).** Đề xuất **bỏ ở 6a**: ô tìm nhanh, chuông thông báo, `Tất cả cụm rạp`, xem `Tuần`, `· 3D` của phòng, link `Xem`/`Sửa` ở Cần chú ý (6b, 6c gắn lại). `Xuất báo cáo` **làm bằng CSV** ngay trên trình duyệt. Không đồng ý ⇒ `Tất cả cụm rạp` thêm một task backend (`cinemaId` tùy chọn ở `reports/*`); `Tuần` cần thiết kế trước.
@@ -73,9 +73,9 @@ Quyết định kỹ thuật đã tự chọn:
 
 ## Global Constraints
 
-- **Trước khi bắt đầu:** người dùng đã duyệt kế hoạch này và trả lời 7 câu trên.
+- **Đã duyệt 22/12:** kế hoạch (cinema-be#27) và 7 câu trên.
 - **Nhánh:**
-  - `cinema-be` (Task 1–3, 1 PR): `cd ~/Workspace/cinema-booking/cinema-be && git fetch origin && git switch -c feat/buoc-6a-tong-quan-lich-chieu --no-track origin/main`. File chưa theo dõi (`docs/design-handoff*`, `docs/experiments/raw/*`): để nguyên, chỉ `git add` đúng file.
+  - `cinema-be` (Task 1–3, 1 PR): `cd ~/Workspace/cinema-booking/cinema-be && git fetch origin && git switch -c feat/buoc-6a-tong-quan-lich-chieu --no-track origin/main` (nhánh cinema-be đã tạo sẵn, chỉ cần `git switch`). File chưa theo dõi (`docs/design-handoff*`, `docs/experiments/raw/*`): để nguyên, chỉ `git add` đúng file.
   - `cinema-fe` (Task 4–11, 1 PR): cùng tên nhánh, cùng cách tạo. Dựng trên backend local chạy từ nhánh vá. PR FE ghi "Phụ thuộc DungTran1504/cinema-be#<số> (merge trước)".
 - **Node 20.19.0:** shell mặc định là Node 16 ⇒ đầu mỗi lệnh `export PATH="$HOME/.nvm/versions/node/v20.19.0/bin:$PATH"`. Dùng `npx ng`. Java: `export JAVA_HOME=$(/usr/libexec/java_home -v 21)`.
 - Git: commit tiếng Việt, kết thúc bằng `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>`. Push: `git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push -u origin <nhánh>`. PR base `main`, mô tả kết thúc bằng `🤖 Generated with [Claude Code](https://claude.com/claude-code)`. Xem CI một lần. **Không merge** khi người dùng chưa nói "duyệt"/"merge".
