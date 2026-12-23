@@ -133,13 +133,36 @@ class ShowtimeApiTest extends CoreTestBase {
         assertThat(status(id)).isEqualTo("ON_SALE");
     }
 
+    /** Mở bán mất phản hồi: booking đã bán, core còn nháp. Hủy nháp phải đóng luôn bên booking. */
     @Test
-    void cancelDraftDoesNotCallBooking() {
+    void cancelDraftClosesInventoryLeftByLostOpen() {
         UUID id = createShowtime(tenant.ownerToken(), room, movie128, "2030-12-12T19:30:00+07:00");
+        bookingSync.loseNextReply();
+        assertThat(open(tenant.ownerToken(), id).body().get(0).path("code").asString()).isEqualTo("SYNC_FAILED");
+        assertThat(bookingSync.inventory(id)).isNotNull();
+        assertThat(status(id)).isEqualTo("DRAFT");
         var r = http.post("/api/v1/core/admin/showtimes/" + id + "/cancel", Map.of(), TestHttp.bearer(tenant.ownerToken()));
         assertThat(r.status()).isEqualTo(200);
-        assertThat(bookingSync.cancelled()).isEmpty();
+        assertThat(bookingSync.cancelled()).containsExactly(id);
         assertThat(status(id)).isEqualTo("CANCELLED");
+    }
+
+    @Test
+    void cancelDraftNeverOpenedIgnoresNotFoundFromBooking() {
+        UUID id = createShowtime(tenant.ownerToken(), room, movie128, "2030-12-12T19:30:00+07:00");
+        bookingSync.cancelReturns("NOT_FOUND");
+        var r = http.post("/api/v1/core/admin/showtimes/" + id + "/cancel", Map.of(), TestHttp.bearer(tenant.ownerToken()));
+        assertThat(r.status()).isEqualTo(200);
+        assertThat(status(id)).isEqualTo("CANCELLED");
+    }
+
+    @Test
+    void cancelDraftKeepsDraftWhenBookingDown() {
+        UUID id = createShowtime(tenant.ownerToken(), room, movie128, "2030-12-12T19:30:00+07:00");
+        bookingSync.failNext();
+        var r = http.post("/api/v1/core/admin/showtimes/" + id + "/cancel", Map.of(), TestHttp.bearer(tenant.ownerToken()));
+        assertThat(r.code()).isEqualTo("SYNC_FAILED");
+        assertThat(status(id)).isEqualTo("DRAFT");
     }
 
     @Test

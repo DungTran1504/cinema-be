@@ -18,6 +18,7 @@ public class RecordingBookingSync implements BookingSync {
     private final Map<UUID, InventoryPayload> inventories = new ConcurrentHashMap<>();
     private final List<UUID> cancelled = new CopyOnWriteArrayList<>();
     private volatile boolean failNext;
+    private volatile boolean loseNextReply;
     private volatile String cancelCode;
     private final AtomicReference<Runnable> beforeOpen = new AtomicReference<>();
 
@@ -26,12 +27,18 @@ public class RecordingBookingSync implements BookingSync {
         inventories.clear();
         cancelled.clear();
         failNext = false;
+        loseNextReply = false;
         cancelCode = null;
         beforeOpen.set(null);
     }
 
     public void failNext() {
         failNext = true;
+    }
+
+    /** Lần mở bán tới booking làm xong nhưng phản hồi không về. */
+    public void loseNextReply() {
+        loseNextReply = true;
     }
 
     public void cancelReturns(String code) {
@@ -64,6 +71,11 @@ public class RecordingBookingSync implements BookingSync {
         }
         maybeFail();
         inventories.put(showtimeId, p);
+        if (loseNextReply) {
+            loseNextReply = false;
+            failNext = true;
+            maybeFail();
+        }
     }
 
     @Override

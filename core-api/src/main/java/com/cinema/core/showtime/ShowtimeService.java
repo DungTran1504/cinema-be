@@ -163,11 +163,22 @@ public class ShowtimeService {
         ShowtimeView v = find(id);
         Access.requireCinema(p, v.cinemaId());
         String status = jdbc.sql("select status from showtime where id = ? for update").param(id).query(String.class).single();
-        if (status.equals(ShowtimeStatus.ON_SALE.name())) {
-            bookingSync.cancelShowtime(id);
+        if (!status.equals(ShowtimeStatus.CANCELLED.name())) {
+            cancelInBooking(id, status);
         }
         jdbc.sql("update showtime set status = 'CANCELLED' where id = ?").param(id).update();
         return find(id);
+    }
+
+    /** Suất nháp vẫn phải báo: lần mở bán mất phản hồi có thể đã tạo suất bên booking. */
+    private void cancelInBooking(UUID id, String status) {
+        try {
+            bookingSync.cancelShowtime(id);
+        } catch (ApiException e) {
+            if (!status.equals(ShowtimeStatus.DRAFT.name()) || !e.getCode().equals("NOT_FOUND")) {
+                throw e;
+            }
+        }
     }
 
     public List<CopyResult> copy(UUID cinemaId, LocalDate from, LocalDate to) {

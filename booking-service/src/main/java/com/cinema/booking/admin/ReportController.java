@@ -35,8 +35,8 @@ public class ReportController {
     public record PreviousWeek(LocalDate date, long revenue, long soldSeats, long totalSeats) {
     }
 
-    /** Đơn đã trả tiền nhưng không giữ được ghế; {@code pending} = chưa hoàn xong. */
-    public record NoSeatOrders(long orders, long pending, long amount, String latestCode) {
+    /** Đơn đã trả tiền nhưng không giữ được ghế; {@code pending}, {@code pendingAmount} = phần chưa hoàn xong. */
+    public record NoSeatOrders(long orders, long pending, long amount, long pendingAmount, String latestCode) {
     }
 
     public record Summary(long revenue, long ticketsOnline, long ticketsCounter, List<ShowtimeFill> showtimes, PreviousWeek previous,
@@ -127,15 +127,19 @@ public class ReportController {
                 .query(Long.class).single();
     }
 
-    /** Đơn loại này không có paid_at nên xét theo updated_at. */
+    /** Đơn đã hoàn tính theo ngày hoàn (loại này không có paid_at); đơn chưa hoàn thì ngày nào cũng còn, và đứng trước. */
     private NoSeatOrders noSeat(UUID cinemaId, OffsetDateTime from, OffsetDateTime to) {
         return jdbc.sql("""
                         select count(*) as orders, count(*) filter (where status = 'PAID_NO_SEAT') as pending,
-                               coalesce(sum(amount), 0) as amount, (array_agg(code order by updated_at desc))[1] as latest_code
+                               coalesce(sum(amount), 0) as amount,
+                               coalesce(sum(amount) filter (where status = 'PAID_NO_SEAT'), 0) as pending_amount,
+                               (array_agg(code order by status = 'PAID_NO_SEAT' desc, updated_at desc))[1] as latest_code
                         from orders
-                        where cinema_id = ? and status in ('PAID_NO_SEAT', 'REFUNDED') and updated_at >= ? and updated_at < ?""")
-                .params(cinemaId, from, to)
-                .query((rs, i) -> new NoSeatOrders(rs.getLong("orders"), rs.getLong("pending"), rs.getLong("amount"), rs.getString("latest_code")))
+                        where cinema_id = ? and status in ('PAID_NO_SEAT', 'REFUNDED') and updated_at < ?
+                          and (status = 'PAID_NO_SEAT' or updated_at >= ?)""")
+                .params(cinemaId, to, from)
+                .query((rs, i) -> new NoSeatOrders(rs.getLong("orders"), rs.getLong("pending"), rs.getLong("amount"),
+                        rs.getLong("pending_amount"), rs.getString("latest_code")))
                 .single();
     }
 

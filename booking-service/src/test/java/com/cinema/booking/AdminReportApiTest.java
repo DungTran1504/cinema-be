@@ -219,6 +219,7 @@ class AdminReportApiTest extends BookingTestBase {
         assertThat(n.path("orders").asLong()).isEqualTo(1L);
         assertThat(n.path("pending").asLong()).isZero();
         assertThat(n.path("amount").asLong()).isEqualTo(170_000L);
+        assertThat(n.path("pendingAmount").asLong()).isZero();
         assertThat(n.path("latestCode").asString()).isEqualTo(o.text("code"));
 
         OwnerSql.update("update orders set status = 'PAID_NO_SEAT' where id = ?", id);
@@ -226,12 +227,35 @@ class AdminReportApiTest extends BookingTestBase {
         assertThat(n.path("orders").asLong()).isEqualTo(1L);
         assertThat(n.path("pending").asLong()).isEqualTo(1L);
 
-        OwnerSql.update("update orders set updated_at = ? where id = ?", Instant.parse("2030-12-11T16:59:59Z"), id);
+        OwnerSql.update("update orders set status = 'REFUNDED', updated_at = ? where id = ?", Instant.parse("2030-12-11T16:59:59Z"), id);
         n = summary(t, st, "2030-12-12").body().path("noSeat");
         assertThat(n.path("orders").asLong()).isZero();
         assertThat(n.path("amount").asLong()).isZero();
         assertThat(n.has("latestCode")).isTrue();
         assertThat(n.path("latestCode").isNull()).isTrue();
+    }
+
+    /** Hoàn tiền kẹt qua đêm vẫn phải còn trong "Cần chú ý"; tiền đang hoàn tách khỏi tiền đã hoàn hôm nay. */
+    @Test
+    void pendingNoSeatOrderStaysUntilRefunded() {
+        clock.setInstant(Instant.parse("2030-12-12T10:00:00Z"));
+        var t = tenant();
+        var st = openShowtime(t, 6, 0, Instant.parse("2030-12-12T14:00:00Z"));
+        var stuck = paidOnlineOrder(t, st, st.seat(1));
+        var refunded = paidOnlineOrder(t, st, st.seat(2), st.seat(3));
+        OwnerSql.update("update orders set status = 'PAID_NO_SEAT', paid_at = null, updated_at = ? where id = ?",
+                Instant.parse("2030-12-11T14:00:00Z"), UUID.fromString(stuck.text("id")));
+        OwnerSql.update("update orders set status = 'REFUNDED', paid_at = null, updated_at = ? where id = ?",
+                Instant.parse("2030-12-12T09:00:00Z"), UUID.fromString(refunded.text("id")));
+
+        var n = summary(t, st, "2030-12-12").body().path("noSeat");
+        assertThat(n.path("orders").asLong()).isEqualTo(2L);
+        assertThat(n.path("pending").asLong()).isEqualTo(1L);
+        assertThat(n.path("amount").asLong()).isEqualTo(245_000L);
+        assertThat(n.path("pendingAmount").asLong()).isEqualTo(75_000L);
+        assertThat(n.path("latestCode").asString()).isEqualTo(stuck.text("code"));
+
+        assertThat(summary(t, st, "2030-12-10").body().path("noSeat").path("orders").asLong()).isZero();
     }
 
     @Test

@@ -4,9 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.cinema.booking.support.BookingTestBase;
 import com.cinema.testsupport.OwnerSql;
+import com.cinema.testsupport.TestResponse;
+import java.time.Instant;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
 
 class InternalSyncApiTest extends BookingTestBase {
 
@@ -17,6 +22,75 @@ class InternalSyncApiTest extends BookingTestBase {
         var again = http.put("/internal/showtimes/" + st.showtimeId() + "/inventory", lastInventoryBody, internal());
         assertThat(again.status()).isEqualTo(204);
         assertThat(OwnerSql.count("select count(*) from seat_inventory where showtime_id = ?", st.showtimeId())).isEqualTo(20L);
+    }
+
+    /** Lần mở trước mất phản hồi, quản lý sửa giờ, phòng, giá rồi mở lại. */
+    @Test
+    void reopenWithEditedShowtimeReplacesSnapshot() throws Exception {
+        var t = tenant();
+        var st = openShowtime(t, 4);
+        assertThat(snapshot(st).path("seats").size()).isEqualTo(4);
+        String newStart = Instant.parse(String.valueOf(lastInventoryBody.get("startsAt"))).plusSeconds(1800).toString();
+        UUID seat = UUID.randomUUID();
+        var edited = edited(Map.of("startsAt", newStart, "roomName", "Phòng 9", "seats", List.of(
+                Map.of("seatId", seat, "label", "A1", "type", "VIP", "price", 99_000, "blocked", false, "row", 0, "col", 0, "span", 1))));
+
+        assertThat(putInventory(st, edited).status()).isEqualTo(204);
+
+        assertThat(OwnerSql.count("select count(*) from seat_inventory where showtime_id = ?", st.showtimeId())).isEqualTo(1L);
+        assertThat(OwnerSql.count("select price from seat_inventory where showtime_id = ? and seat_id = ?", st.showtimeId(), seat)).isEqualTo(99_000L);
+        // Sơ đồ đã nằm trong cache phải bị bỏ (publisher chạy sau commit, trên luồng riêng).
+        for (int i = 0; i < 100 && snapshot(st).path("seats").size() != 1; i++) {
+            Thread.sleep(20);
+        }
+        var now = snapshot(st);
+        assertThat(now.path("seats").size()).isEqualTo(1);
+        assertThat(Instant.parse(now.path("startsAt").asString())).isEqualTo(Instant.parse(newStart));
+        assertThat(OwnerSql.string("select room_name from showtime_state where showtime_id = ?", st.showtimeId())).isEqualTo("Phòng 9");
+    }
+
+    @Test
+    void reopenAfterCancelPutsShowtimeBackOnSale() {
+        var t = tenant();
+        var st = openShowtime(t, 4);
+        http.post("/internal/showtimes/" + st.showtimeId() + "/cancel", null, internal());
+        assertThat(putInventory(st, lastInventoryBody).status()).isEqualTo(204);
+        assertThat(OwnerSql.string("select sales_status from showtime_state where showtime_id = ?", st.showtimeId())).isEqualTo("ON_SALE");
+        assertThat(holdOnline(t, st, st.seat(1)).status()).isEqualTo(201);
+    }
+
+    @Test
+    void reopenEditedShowtimeWithTakenSeatIs409ButSameBodyIsAccepted() {
+        var t = tenant();
+        var st = openShowtime(t, 4);
+        assertThat(holdOnline(t, st, st.seat(1)).status()).isEqualTo(201);
+        long version = version(st);
+
+        assertThat(putInventory(st, lastInventoryBody).status()).isEqualTo(204);
+
+        var r = putInventory(st, edited(Map.of("roomName", "Phòng 9")));
+        assertThat(r.status()).isEqualTo(409);
+        assertThat(r.code()).isEqualTo("HAS_TICKETS");
+        assertThat(statusOf(st.showtimeId(), st.seat(1))).isEqualTo("HELD");
+        assertThat(version(st)).isEqualTo(version);
+    }
+
+    private Map<String, Object> edited(Map<String, Object> changes) {
+        var body = new HashMap<>(lastInventoryBody);
+        body.putAll(changes);
+        return body;
+    }
+
+    private TestResponse putInventory(Opened st, Map<String, Object> body) {
+        return http.put("/internal/showtimes/" + st.showtimeId() + "/inventory", body, internal());
+    }
+
+    private JsonNode snapshot(Opened st) {
+        return http.get("/internal/showtimes/" + st.showtimeId() + "/snapshot", internal()).body();
+    }
+
+    private static long version(Opened st) {
+        return OwnerSql.count("select version from showtime_state where showtime_id = ?", st.showtimeId());
     }
 
     @Test

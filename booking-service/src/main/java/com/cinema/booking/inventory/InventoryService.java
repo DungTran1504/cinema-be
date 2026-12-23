@@ -5,10 +5,13 @@ import com.cinema.booking.seatmap.SeatsChanged;
 import com.cinema.booking.seatmap.ShowtimeLock;
 import com.cinema.booking.tenant.TenantRefRepository;
 import com.cinema.common.db.Sql;
+import com.cinema.common.domain.SeatType;
 import com.cinema.common.tenant.TenantContext;
 import com.cinema.common.web.ApiException;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.context.ApplicationEventPublisher;
@@ -20,6 +23,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class InventoryService {
+
+    private static final String SNAPSHOT = "cinema_id, cinema_name, room_name, movie_title, starts_at, sales_close_at, rows, cols, row_labels, "
+            + "format, language, age_rating, poster_url";
+    private static final String SNAPSHOT_PARAMS = "?, ?, ?, ?, ?, ?, ?, ?, ?::text[], ?, ?, ?, ?";
 
     private final JdbcClient jdbc;
     private final JdbcTemplate template;
@@ -38,26 +45,57 @@ public class InventoryService {
         this.events = events;
     }
 
-    /** Mở bán: chụp lại ghế + giá. Gọi lại khi đã có thì không đổi gì. Cần TenantContext = rạp của suất. */
+    /**
+     * Mở bán: chụp lại ghế + giá. Gọi lại y hệt thì không đổi gì; suất nháp đã sửa sau lần mở mất phản hồi thì thay
+     * bản chụp, trừ khi đã có người lấy ghế. Cần TenantContext = rạp của suất.
+     */
     @Transactional
     public void open(UUID showtimeId, InventoryPayload p) {
-        if (jdbc.sql("select count(*) from showtime_state where showtime_id = ?").param(showtimeId).query(Long.class).single() > 0) {
+        tenants.get(p.tenantId());
+        List<Object> state = Arrays.asList(p.cinemaId(), p.cinemaName(), p.roomName(), p.movieTitle(), Sql.ts(p.startsAt()),
+                Sql.ts(p.salesCloseAt()), p.rows(), p.cols(), (p.rowLabels() == null ? List.<String>of() : p.rowLabels()).toArray(String[]::new),
+                p.format(), p.language(), p.ageRating(), p.posterUrl());
+        List<InventoryPayload.InventorySeat> seats = p.seats().stream().map(s -> s.span() == 0
+                ? new InventoryPayload.InventorySeat(s.seatId(), s.label(), s.type(), s.price(), s.blocked(), s.row(), s.col(), 1) : s).toList();
+        int inserted = jdbc.sql("insert into showtime_state (showtime_id, tenant_id, " + SNAPSHOT + ") values (?, ?, " + SNAPSHOT_PARAMS
+                        + ") on conflict (showtime_id) do nothing")
+                .param(showtimeId).param(p.tenantId()).params(state).update();
+        if (inserted > 0) {
+            insertSeats(showtimeId, p.tenantId(), seats);
             return;
         }
-        tenants.get(p.tenantId());
-        jdbc.sql("""
-                insert into showtime_state (showtime_id, tenant_id, cinema_id, cinema_name, room_name, movie_title, starts_at, sales_close_at,
-                                            rows, cols, row_labels, format, language, age_rating, poster_url)
-                values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""")
-                .params(showtimeId, p.tenantId(), p.cinemaId(), p.cinemaName(), p.roomName(), p.movieTitle(), Sql.ts(p.startsAt()),
-                        Sql.ts(p.salesCloseAt()), p.rows(), p.cols(), (p.rowLabels() == null ? List.<String>of() : p.rowLabels()).toArray(String[]::new),
-                        p.format(), p.language(), p.ageRating(), p.posterUrl())
-                .update();
+        lock.lock(showtimeId).orElseThrow(InventoryService::notFound);
+        if (unchanged(showtimeId, state, seats)) {
+            return;
+        }
+        if (countSeats(showtimeId, "'HELD', 'SOLD', 'PENDING_PAYMENT'") > 0) {
+            throw hasTickets();
+        }
+        jdbc.sql("update showtime_state set (" + SNAPSHOT + ") = row(" + SNAPSHOT_PARAMS + "), sales_status = 'ON_SALE' where showtime_id = ?")
+                .params(state).param(showtimeId).update();
+        jdbc.sql("delete from seat_inventory where showtime_id = ?").param(showtimeId).update();
+        insertSeats(showtimeId, p.tenantId(), seats);
+        events.publishEvent(new SeatsChanged(showtimeId, lock.next(showtimeId), List.of()));
+    }
+
+    private boolean unchanged(UUID showtimeId, List<Object> state, List<InventoryPayload.InventorySeat> seats) {
+        boolean sameState = jdbc.sql("select count(*) from showtime_state where showtime_id = ? and sales_status = 'ON_SALE' and row("
+                        + SNAPSHOT + ") is not distinct from row(" + SNAPSHOT_PARAMS + ")")
+                .param(showtimeId).params(state).query(Long.class).single() > 0;
+        return sameState && new HashSet<>(seats).equals(new HashSet<>(jdbc.sql("select * from seat_inventory where showtime_id = ?")
+                .param(showtimeId)
+                .query((rs, i) -> new InventoryPayload.InventorySeat(rs.getObject("seat_id", UUID.class), rs.getString("seat_label"),
+                        SeatType.valueOf(rs.getString("seat_type")), rs.getLong("price"), SeatStatus.BLOCKED.name().equals(rs.getString("status")),
+                        rs.getInt("row_idx"), rs.getInt("col_idx"), rs.getInt("col_span")))
+                .list()));
+    }
+
+    private void insertSeats(UUID showtimeId, UUID tenantId, List<InventoryPayload.InventorySeat> seats) {
         List<Object[]> rows = new ArrayList<>();
         var now = Sql.ts(clock.instant());
-        for (var s : p.seats()) {
-            rows.add(new Object[] {p.tenantId(), showtimeId, s.seatId(), s.label(), s.type().name(), s.price(),
-                    s.blocked() ? SeatStatus.BLOCKED.name() : SeatStatus.AVAILABLE.name(), now, s.row(), s.col(), s.span() == 0 ? 1 : s.span()});
+        for (var s : seats) {
+            rows.add(new Object[] {tenantId, showtimeId, s.seatId(), s.label(), s.type().name(), s.price(),
+                    s.blocked() ? SeatStatus.BLOCKED.name() : SeatStatus.AVAILABLE.name(), now, s.row(), s.col(), s.span()});
         }
         template.batchUpdate("""
                 insert into seat_inventory (tenant_id, showtime_id, seat_id, seat_label, seat_type, price, status, updated_at,
@@ -65,15 +103,18 @@ public class InventoryService {
                 values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", rows);
     }
 
+    private long countSeats(UUID showtimeId, String statuses) {
+        return jdbc.sql("select count(*) from seat_inventory where showtime_id = ? and status in (" + statuses + ")")
+                .param(showtimeId).query(Long.class).single();
+    }
+
     /** Hủy suất: chỉ khi chưa có vé/đơn chờ trả; ghế đang giữ được nhả và lượt giữ hết hiệu lực. */
     @Transactional
     public void cancel(UUID showtimeId) {
         TenantContext.require();
-        lock.lock(showtimeId).orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Không tìm thấy suất"));
-        long taken = jdbc.sql("select count(*) from seat_inventory where showtime_id = ? and status in ('SOLD', 'PENDING_PAYMENT')")
-                .param(showtimeId).query(Long.class).single();
-        if (taken > 0) {
-            throw new ApiException(HttpStatus.CONFLICT, "HAS_TICKETS", "Suất đã có vé hoặc đang có khách thanh toán");
+        lock.lock(showtimeId).orElseThrow(InventoryService::notFound);
+        if (countSeats(showtimeId, "'SOLD', 'PENDING_PAYMENT'") > 0) {
+            throw hasTickets();
         }
         var now = Sql.ts(clock.instant());
         List<UUID> freed = jdbc.sql("""
@@ -84,5 +125,13 @@ public class InventoryService {
         jdbc.sql("update showtime_state set sales_status = 'CANCELLED' where showtime_id = ?").param(showtimeId).update();
         // Luôn phát (kể cả không ghế nào đổi) để client biết suất đã ngừng bán.
         events.publishEvent(new SeatsChanged(showtimeId, lock.next(showtimeId), freed.stream().map(id -> new SeatChange(id, SeatStatus.AVAILABLE, null)).toList()));
+    }
+
+    private static ApiException notFound() {
+        return new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Không tìm thấy suất");
+    }
+
+    private static ApiException hasTickets() {
+        return new ApiException(HttpStatus.CONFLICT, "HAS_TICKETS", "Suất đã có vé hoặc đang có khách thanh toán");
     }
 }
