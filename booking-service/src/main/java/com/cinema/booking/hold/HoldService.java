@@ -51,33 +51,54 @@ public class HoldService {
         this.metrics = metrics;
     }
 
+    /** {@code clientHoldId} (quầy) do máy khách sinh: gọi lại cùng mã thì trả đúng lượt giữ đã tạo. */
     @Transactional
-    public HoldResult create(UUID showtimeId, List<UUID> seatIds, HoldOwner owner) {
+    public HoldResult create(UUID showtimeId, List<UUID> seatIds, HoldOwner owner, UUID clientHoldId) {
         TenantRef tenant = tenants.get(TenantContext.require());
         List<UUID> seats = distinct(seatIds);
         Instant now = clock.instant();
         LogFields.put(LogFields.SHOWTIME, showtimeId);
-        rejectTaken(showtimeId, seats, now);
-        lockForSale(showtimeId, now, tenant, owner);
+        if (clientHoldId == null) {
+            rejectTaken(showtimeId, seats, now);
+            lockForSale(showtimeId, now, tenant, owner);
+        } else {
+            // Khóa trước rồi mới tìm: hai lần gửi cùng mã chạy song song thì lần sau thấy lượt giữ của lần đầu.
+            ShowtimeLock.Locked locked = lock.lock(showtimeId).orElseThrow(HoldService::notFound);
+            if (find(clientHoldId).isPresent()) {
+                return replay(clientHoldId, showtimeId, owner, now);
+            }
+            requireOnSale(locked, now, tenant, owner);
+        }
         int max = maxSeats(tenant, owner);
         if (seats.size() > max) {
             throw maxExceeded(max);
         }
-        UUID holdId = UUID.randomUUID();
+        UUID holdId = clientHoldId == null ? UUID.randomUUID() : clientHoldId;
         LogFields.put(LogFields.HOLD, holdId);
         String token = owner instanceof HoldOwner.Online ? HoldTokens.newToken() : null;
         Instant expires = now.plus(Duration.ofMinutes(tenant.holdMinutes()));
-        jdbc.sql("""
+        int inserted = jdbc.sql("""
                 insert into hold (id, tenant_id, showtime_id, owner_type, owner_ref, token_hash, status, expires_at, created_at)
-                values (?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?)""")
+                values (?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?) on conflict (id) do nothing""")
                 .params(holdId, tenant.id(), showtimeId, heldBy(owner).name(),
                         owner instanceof HoldOwner.Counter c ? c.userId() : null, token == null ? null : HoldTokens.hash(token),
                         Sql.ts(expires), Sql.ts(now))
                 .update();
+        if (inserted == 0) {
+            // Mã của rạp khác (RLS che nên find() không thấy) hoặc suất khác vừa tạo cùng lúc.
+            throw holdIdTaken();
+        }
         take(showtimeId, holdId, seats, heldBy(owner), expires, now);
         events.changed(showtimeId, changes(seats, SeatStatus.HELD, heldBy(owner)));
         count("success");
         return new HoldResult(holdId, token, expires, seats, "ACTIVE", null);
+    }
+
+    private HoldResult replay(UUID holdId, UUID showtimeId, HoldOwner owner, Instant now) {
+        if (!verified(holdId, owner).showtimeId().equals(showtimeId)) {
+            throw holdIdTaken();
+        }
+        return result(lockActive(holdId, now), null);
     }
 
     @Transactional
@@ -188,7 +209,10 @@ public class HoldService {
     }
 
     private void lockForSale(UUID showtimeId, Instant now, TenantRef tenant, HoldOwner owner) {
-        ShowtimeLock.Locked locked = lock.lock(showtimeId).orElseThrow(HoldService::notFound);
+        requireOnSale(lock.lock(showtimeId).orElseThrow(HoldService::notFound), now, tenant, owner);
+    }
+
+    private void requireOnSale(ShowtimeLock.Locked locked, Instant now, TenantRef tenant, HoldOwner owner) {
         if (tenant.status() == TenantStatus.LOCKED && owner instanceof HoldOwner.Online) {
             throw new ApiException(HttpStatus.FORBIDDEN, "TENANT_LOCKED", "Rạp đang tạm ngưng bán vé trực tuyến");
         }
@@ -280,6 +304,10 @@ public class HoldService {
 
     private void count(String result) {
         metrics.counter("booking.holds", "result", result).increment();
+    }
+
+    private static ApiException holdIdTaken() {
+        return new ApiException(HttpStatus.CONFLICT, "HOLD_ID_TAKEN", "Mã lượt giữ đã dùng cho suất khác");
     }
 
     private static ApiException notFound() {

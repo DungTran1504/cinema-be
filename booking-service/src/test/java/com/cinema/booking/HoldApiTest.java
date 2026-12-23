@@ -3,14 +3,32 @@ package com.cinema.booking;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 
+import com.cinema.booking.seatmap.ShowtimeLock;
 import com.cinema.booking.support.BookingTestBase;
+import com.cinema.common.tenant.TenantContext;
+import com.cinema.testsupport.OwnerSql;
+import com.cinema.testsupport.TestHttp;
+import com.cinema.testsupport.TestResponse;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class HoldApiTest extends BookingTestBase {
+
+    @Autowired
+    ShowtimeLock lock;
+    @Autowired
+    TransactionTemplate tx;
 
     TenantRef t;
     Opened st;
@@ -181,5 +199,197 @@ class HoldApiTest extends BookingTestBase {
         var online = holdOnline(t, st, st.seatIds().subList(0, 9).toArray(UUID[]::new));
         assertThat(online.status()).isEqualTo(422);
         assertThat(online.body().path("details").path("max").asInt()).isEqualTo(8);
+    }
+
+    @Test
+    void clientHoldIdIsIdempotent() {
+        UUID cashier = UUID.randomUUID();
+        UUID x = UUID.randomUUID();
+        var first = holdWithId(t, cashier, st, x, st.seat(1), st.seat(2));
+        assertThat(first.status()).isEqualTo(201);
+        assertThat(first.text("holdId")).isEqualTo(x.toString());
+        clock.advance(1, ChronoUnit.MINUTES);
+        var again = holdWithId(t, cashier, st, x, st.seat(1), st.seat(2));
+        assertThat(again.status()).isEqualTo(201);
+        assertThat(again.text("holdId")).isEqualTo(x.toString());
+        assertThat(again.text("expiresAt")).isEqualTo(first.text("expiresAt"));
+        assertThat(again.text("status")).isEqualTo("ACTIVE");
+        var otherSeats = holdWithId(t, cashier, st, x, st.seat(3));
+        assertThat(otherSeats.status()).isEqualTo(201);
+        assertThat(seatIds(otherSeats)).containsExactlyInAnyOrder(st.seat(1).toString(), st.seat(2).toString());
+        assertThat(statusOf(st.showtimeId(), st.seat(3))).isEqualTo("AVAILABLE");
+        assertThat(holdsOf(st)).isEqualTo(1);
+    }
+
+    @Test
+    void clientHoldIdOfAnotherCashierIsForbidden() {
+        UUID x = UUID.randomUUID();
+        holdWithId(t, UUID.randomUUID(), st, x, st.seat(1));
+        var e = holdWithId(t, UUID.randomUUID(), st, x, st.seat(2));
+        assertThat(e.status()).isEqualTo(403);
+        assertThat(e.code()).isEqualTo("HOLD_FORBIDDEN");
+        assertThat(e.body().toString()).doesNotContain(st.seat(1).toString(), st.seat(2).toString());
+        assertThat(statusOf(st.showtimeId(), st.seat(2))).isEqualTo("AVAILABLE");
+    }
+
+    @Test
+    void clientHoldIdOfOnlineHoldIsForbidden() {
+        var online = holdOnline(t, st, st.seat(1));
+        var e = holdWithId(t, UUID.randomUUID(), st, UUID.fromString(online.text("holdId")), st.seat(2));
+        assertThat(e.status()).isEqualTo(403);
+        assertThat(e.code()).isEqualTo("HOLD_FORBIDDEN");
+        assertThat(e.body().toString()).doesNotContain(st.seat(1).toString());
+        assertThat(statusOf(st.showtimeId(), st.seat(2))).isEqualTo("AVAILABLE");
+    }
+
+    @Test
+    void clientHoldIdOfOtherTenantIsConflict() {
+        UUID x = UUID.randomUUID();
+        holdWithId(t, UUID.randomUUID(), st, x, st.seat(1));
+        var other = tenant();
+        var otherSt = openShowtime(other, 5);
+        assertIdTaken(holdWithId(other, UUID.randomUUID(), otherSt, x, otherSt.seat(1)), otherSt);
+        assertThat(statusOf(st.showtimeId(), st.seat(1))).isEqualTo("HELD");
+    }
+
+    @Test
+    void clientHoldIdOnOtherShowtimeIsConflict() {
+        UUID cashier = UUID.randomUUID();
+        UUID x = UUID.randomUUID();
+        holdWithId(t, cashier, st, x, st.seat(1));
+        var otherSt = openShowtime(t, 5);
+        assertIdTaken(holdWithId(t, cashier, otherSt, x, otherSt.seat(1)), otherSt);
+        assertThat(statusOf(st.showtimeId(), st.seat(1))).isEqualTo("HELD");
+    }
+
+    @Test
+    void releasedClientHoldIdIsGone() {
+        UUID cashier = UUID.randomUUID();
+        UUID x = UUID.randomUUID();
+        holdWithId(t, cashier, st, x, st.seat(1));
+        assertThat(http.delete("/api/v1/booking/holds/" + x, TestHttp.bearer(cashierJwt(t, cashier))).status()).isEqualTo(204);
+        assertGone(holdWithId(t, cashier, st, x, st.seat(1)));
+        assertThat(statusOf(st.showtimeId(), st.seat(1))).isEqualTo("AVAILABLE");
+    }
+
+    @Test
+    void expiredClientHoldIdIsGoneEvenBeforeCleanup() {
+        UUID cashier = UUID.randomUUID();
+        UUID x = UUID.randomUUID();
+        holdWithId(t, cashier, st, x, st.seat(1));
+        clock.advance(10, ChronoUnit.MINUTES);
+        assertGone(holdWithId(t, cashier, st, x, st.seat(1)));
+        assertThat(OwnerSql.string("select status from hold where id = ?", x)).isEqualTo("ACTIVE");
+    }
+
+    @Test
+    void soldClientHoldIdIsGone() {
+        UUID cashier = UUID.randomUUID();
+        UUID x = UUID.randomUUID();
+        var h = holdWithId(t, cashier, st, x, st.seat(1));
+        assertThat(counterOrder(t, cashier, h, "CASH").status()).isEqualTo(201);
+        assertGone(holdWithId(t, cashier, st, x, st.seat(2)));
+        assertThat(statusOf(st.showtimeId(), st.seat(2))).isEqualTo("AVAILABLE");
+    }
+
+    @Test
+    void clientHoldIdStillAnswersAfterSalesClose() {
+        var soon = openShowtime(t, 5, 0, clock.instant().minus(14, ChronoUnit.MINUTES));
+        UUID cashier = UUID.randomUUID();
+        UUID x = UUID.randomUUID();
+        var first = holdWithId(t, cashier, soon, x, soon.seat(1));
+        clock.advance(2, ChronoUnit.MINUTES);
+        var again = holdWithId(t, cashier, soon, x, soon.seat(1));
+        assertThat(again.status()).isEqualTo(201);
+        assertThat(again.text("expiresAt")).isEqualTo(first.text("expiresAt"));
+        assertThat(holdWithId(t, cashier, soon, UUID.randomUUID(), soon.seat(2)).code()).isEqualTo("SALES_CLOSED");
+    }
+
+    @Test
+    void rejectedCreateLeavesIdUsable() {
+        UUID cashier = UUID.randomUUID();
+        UUID x = UUID.randomUUID();
+        paidOnlineOrder(t, st, st.seat(1));
+        var rejected = holdWithId(t, cashier, st, x, st.seat(1), st.seat(2));
+        assertThat(rejected.status()).isEqualTo(409);
+        assertThat(rejected.code()).isEqualTo("SEAT_UNAVAILABLE");
+        assertThat(rejected.body().path("details").path("seatIds").size()).isEqualTo(1);
+        var h = holdWithId(t, cashier, st, x, st.seat(2));
+        assertThat(h.status()).isEqualTo(201);
+        assertThat(h.text("holdId")).isEqualTo(x.toString());
+    }
+
+    @Test
+    void concurrentSameClientHoldId() {
+        UUID cashier = UUID.randomUUID();
+        UUID x = UUID.randomUUID();
+        var both = whileShowtimeLocked(() -> holdWithId(t, cashier, st, x, st.seat(1)), () -> holdWithId(t, cashier, st, x, st.seat(1)));
+        assertThat(both).extracting(TestResponse::status).containsExactly(201, 201);
+        assertThat(both).extracting(r -> r.text("holdId")).containsOnly(x.toString());
+        assertThat(holdsOf(st)).isEqualTo(1);
+    }
+
+    @Test
+    void onlineClientHoldIdIsIgnored() {
+        UUID x = UUID.randomUUID();
+        var h = http.post("/api/v1/booking/holds", Map.of("showtimeId", st.showtimeId(), "seatIds", List.of(st.seat(1)), "holdId", x), t.header());
+        assertThat(h.status()).isEqualTo(201);
+        assertThat(h.text("holdId")).isNotEqualTo(x.toString());
+    }
+
+    private TestResponse holdWithId(TenantRef t, UUID cashier, Opened st, UUID holdId, UUID... seats) {
+        return http.post("/api/v1/booking/holds", Map.of("showtimeId", st.showtimeId(), "seatIds", List.of(seats), "holdId", holdId),
+                TestHttp.bearer(cashierJwt(t, cashier)));
+    }
+
+    private static void assertGone(TestResponse r) {
+        assertThat(r.status()).isEqualTo(410);
+        assertThat(r.code()).isEqualTo("HOLD_EXPIRED");
+    }
+
+    private void assertIdTaken(TestResponse r, Opened wanted) {
+        assertThat(r.status()).isEqualTo(409);
+        assertThat(r.code()).isEqualTo("HOLD_ID_TAKEN");
+        assertThat(r.body().path("details").size()).isZero();
+        assertThat(r.body().toString()).doesNotContain(st.showtimeId().toString(), st.seat(1).toString());
+        assertThat(statusOf(wanted.showtimeId(), wanted.seat(1))).isEqualTo("AVAILABLE");
+        assertThat(holdsOf(wanted)).isZero();
+    }
+
+    private static List<String> seatIds(TestResponse hold) {
+        List<String> ids = new ArrayList<>();
+        hold.body().path("seatIds").forEach(n -> ids.add(n.asString()));
+        return ids;
+    }
+
+    private static long holdsOf(Opened st) {
+        return OwnerSql.count("select count(*) from hold where showtime_id = ?", st.showtimeId());
+    }
+
+    /** Giữ khóa suất tới khi mọi yêu cầu cùng xếp hàng, để chúng thật sự chồng nhau. */
+    @SafeVarargs
+    private List<TestResponse> whileShowtimeLocked(Callable<TestResponse>... calls) {
+        List<Future<TestResponse>> sent = new ArrayList<>();
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            TenantContext.set(t.id());
+            tx.executeWithoutResult(s -> {
+                lock.lock(st.showtimeId());
+                for (var c : calls) {
+                    sent.add(pool.submit(c));
+                }
+                awaitLockWaiters(calls.length);
+            });
+        } finally {
+            TenantContext.clear();
+        }
+        return sent.stream().map(Future::resultNow).toList();
+    }
+
+    private static void awaitLockWaiters(int expected) {
+        long deadline = System.nanoTime() + 5_000_000_000L;
+        while (OwnerSql.count("select count(distinct pid) from pg_locks where not granted") < expected) {
+            assertThat(System.nanoTime()).as("chờ %d yêu cầu kẹt khóa suất", expected).isLessThan(deadline);
+            Thread.onSpinWait();
+        }
     }
 }
