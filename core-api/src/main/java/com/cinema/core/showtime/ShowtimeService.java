@@ -113,7 +113,7 @@ public class ShowtimeService {
         ShowtimeView current = find(id);
         Access.requireCinema(p, current.cinemaId());
         if (!current.status().equals(ShowtimeStatus.DRAFT.name())) {
-            throw new ApiException(HttpStatus.CONFLICT, "SHOWTIME_NOT_DRAFT", "Chỉ sửa được suất nháp");
+            throw notDraft();
         }
         validate(r);
         UUID cinemaId = roomCinema(r.roomId());
@@ -124,16 +124,20 @@ public class ShowtimeService {
             price.putAll(r.prices());
         }
         Instant start = r.startsAt().toInstant();
+        int updated;
         try {
-            jdbc.sql("""
+            updated = jdbc.sql("""
                     update showtime set cinema_id = ?, room_id = ?, movie_id = ?, starts_at = ?, ends_at = ?, sales_close_at = ?,
                                         format = ?, language = ?, price_normal = ?, price_vip = ?, price_couple = ?
-                    where id = ?""")
+                    where id = ? and status = 'DRAFT'""")
                     .params(cinemaId, r.roomId(), movie.id(), Sql.ts(start), Sql.ts(end(start, movie)), Sql.ts(start.plus(SALES_AFTER_START)),
                             r.format(), r.language(), price.get("NORMAL"), price.get("VIP"), price.get("COUPLE"), id)
                     .update();
         } catch (DataIntegrityViolationException e) {
             throw translate(e);
+        }
+        if (updated == 0) {
+            throw notDraft();
         }
         return find(id);
     }
@@ -202,9 +206,11 @@ public class ShowtimeService {
     }
 
     private void openOne(CinemaPrincipal p, UUID tenant, UUID id) {
+        // Khóa trước rồi mới đọc, để mở bán đúng giờ, phòng, giá vừa sửa.
+        String status = jdbc.sql("select status from showtime where id = ? for update").param(id).query(String.class).optional()
+                .orElseThrow(Access::notFound);
         ShowtimeView v = find(id);
         Access.requireCinema(p, v.cinemaId());
-        String status = jdbc.sql("select status from showtime where id = ? for update").param(id).query(String.class).single();
         if (status.equals(ShowtimeStatus.ON_SALE.name())) {
             return;
         }
@@ -301,6 +307,10 @@ public class ShowtimeService {
         if (!fields.isEmpty()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Thông tin suất chiếu chưa hợp lệ", Map.of("fields", fields));
         }
+    }
+
+    private static ApiException notDraft() {
+        return new ApiException(HttpStatus.CONFLICT, "SHOWTIME_NOT_DRAFT", "Chỉ sửa được suất nháp");
     }
 
     private static RuntimeException translate(DataIntegrityViolationException e) {

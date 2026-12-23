@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicReference;
 import org.springframework.http.HttpStatus;
 
 public class RecordingBookingSync implements BookingSync {
@@ -18,6 +19,7 @@ public class RecordingBookingSync implements BookingSync {
     private final List<UUID> cancelled = new CopyOnWriteArrayList<>();
     private volatile boolean failNext;
     private volatile String cancelCode;
+    private final AtomicReference<Runnable> beforeOpen = new AtomicReference<>();
 
     public void reset() {
         tenants.clear();
@@ -25,6 +27,7 @@ public class RecordingBookingSync implements BookingSync {
         cancelled.clear();
         failNext = false;
         cancelCode = null;
+        beforeOpen.set(null);
     }
 
     public void failNext() {
@@ -33,6 +36,11 @@ public class RecordingBookingSync implements BookingSync {
 
     public void cancelReturns(String code) {
         cancelCode = code;
+    }
+
+    /** Chạy một lần ở đầu openInventory, lúc giao dịch mở bán đang giữ khóa suất. */
+    public void beforeOpen(Runnable action) {
+        beforeOpen.set(action);
     }
 
     private void maybeFail() {
@@ -50,6 +58,10 @@ public class RecordingBookingSync implements BookingSync {
 
     @Override
     public void openInventory(UUID showtimeId, InventoryPayload p) {
+        Runnable action = beforeOpen.getAndSet(null);
+        if (action != null) {
+            action.run();
+        }
         maybeFail();
         inventories.put(showtimeId, p);
     }

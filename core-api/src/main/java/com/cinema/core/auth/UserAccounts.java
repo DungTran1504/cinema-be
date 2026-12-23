@@ -33,8 +33,9 @@ public class UserAccounts {
                 .query(UserAccounts::map).optional();
     }
 
-    public Optional<UserRow> byId(UUID id) {
-        return jdbc.sql("select * from user_account where id = ?").param(id).query(UserAccounts::map).optional();
+    /** Khóa dòng tài khoản. Đường nào đổi refresh_token cũng phải khóa ở đây trước, để cùng thứ tự và không deadlock. */
+    public Optional<UserRow> lock(UUID id) {
+        return jdbc.sql("select * from user_account where id = ? for no key update").param(id).query(UserAccounts::map).optional();
     }
 
     public boolean emailExists(String email) {
