@@ -27,7 +27,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/booking/holds")
 class HoldController {
 
-    record CreateHoldRequest(UUID showtimeId, List<UUID> seatIds) {
+    /** {@code holdId}: chỉ quầy dùng, để gửi lại khi mất phản hồi; khách online gửi thì bỏ qua. */
+    record CreateHoldRequest(UUID showtimeId, List<UUID> seatIds, UUID holdId) {
     }
 
     record SeatsRequest(List<UUID> seatIds) {
@@ -49,10 +50,12 @@ class HoldController {
     @ResponseStatus(HttpStatus.CREATED)
     HoldResult create(@RequestBody CreateHoldRequest r, HttpServletRequest req) {
         HoldOwner owner = owner(null, req, null);
+        UUID clientHoldId = null;
         if (owner instanceof HoldOwner.Counter) {
             requireCinemaScope(r.showtimeId());
+            clientHoldId = r.holdId();
         }
-        return holds.create(r.showtimeId(), r.seatIds(), owner);
+        return holds.create(r.showtimeId(), r.seatIds(), owner, clientHoldId);
     }
 
     @PostMapping("/{holdId}/seats")

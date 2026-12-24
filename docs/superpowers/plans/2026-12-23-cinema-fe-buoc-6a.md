@@ -52,9 +52,9 @@
 | Tạo suất | `Lưu nháp`, `Lưu và mở bán` | `POST /core/admin/showtimes` rồi `POST …/open` | OK |
 | Sửa/hủy | không vẽ chỗ bấm | `PUT /{id}` (chỉ nháp, 409 `SHOWTIME_NOT_DRAFT`), `POST /{id}/cancel` (409 `HAS_TICKETS`) | OK, thêm ngăn kéo (câu 4). `PUT` đọc trạng thái không khóa ⇒ có thể đè suất vừa mở bán; `open` đọc suất trước khi khóa ⇒ có thể bán theo giờ cũ: **thiếu nhỏ** ⇒ Task 2 |
 
-## Chờ người dùng chốt (7 câu)
+## Đã chốt với người dùng 22/12: cả 7 câu theo đề xuất
 
-Các task đã viết theo đề xuất.
+Các task đã viết theo đề xuất. Phần "Không đồng ý ⇒" giữ lại để tham khảo.
 
 1. **Menu của màn chưa có (Task 7).** Đề xuất **ẩn**; 6b, 6c mỗi màn xong thêm một dòng. 6a có Tổng quan, Lịch chiếu, Bán tại quầy, Soát vé. Lý do: không link chết, không nút mờ khó hiểu lúc demo. Không đồng ý ⇒ hiện đủ 10 mục, 6 mục chưa có mờ đi kèm chữ `Sắp có`.
 2. **Phần thiết kế chưa có chỗ dựa (Task 7, 8, 9).** Đề xuất **bỏ ở 6a**: ô tìm nhanh, chuông thông báo, `Tất cả cụm rạp`, xem `Tuần`, `· 3D` của phòng, link `Xem`/`Sửa` ở Cần chú ý (6b, 6c gắn lại). `Xuất báo cáo` **làm bằng CSV** ngay trên trình duyệt. Không đồng ý ⇒ `Tất cả cụm rạp` thêm một task backend (`cinemaId` tùy chọn ở `reports/*`); `Tuần` cần thiết kế trước.
@@ -73,9 +73,9 @@ Quyết định kỹ thuật đã tự chọn:
 
 ## Global Constraints
 
-- **Trước khi bắt đầu:** người dùng đã duyệt kế hoạch này và trả lời 7 câu trên.
+- **Đã duyệt 22/12:** kế hoạch (cinema-be#27) và 7 câu trên.
 - **Nhánh:**
-  - `cinema-be` (Task 1–3, 1 PR): `cd ~/Workspace/cinema-booking/cinema-be && git fetch origin && git switch -c feat/buoc-6a-tong-quan-lich-chieu --no-track origin/main`. File chưa theo dõi (`docs/design-handoff*`, `docs/experiments/raw/*`): để nguyên, chỉ `git add` đúng file.
+  - `cinema-be` (Task 1–3, 1 PR): `cd ~/Workspace/cinema-booking/cinema-be && git fetch origin && git switch -c feat/buoc-6a-tong-quan-lich-chieu --no-track origin/main` (nhánh cinema-be đã tạo sẵn, chỉ cần `git switch`). File chưa theo dõi (`docs/design-handoff*`, `docs/experiments/raw/*`): để nguyên, chỉ `git add` đúng file.
   - `cinema-fe` (Task 4–11, 1 PR): cùng tên nhánh, cùng cách tạo. Dựng trên backend local chạy từ nhánh vá. PR FE ghi "Phụ thuộc DungTran1504/cinema-be#<số> (merge trước)".
 - **Node 20.19.0:** shell mặc định là Node 16 ⇒ đầu mỗi lệnh `export PATH="$HOME/.nvm/versions/node/v20.19.0/bin:$PATH"`. Dùng `npx ng`. Java: `export JAVA_HOME=$(/usr/libexec/java_home -v 21)`.
 - Git: commit tiếng Việt, kết thúc bằng `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>`. Push: `git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push -u origin <nhánh>`. PR base `main`, mô tả kết thúc bằng `🤖 Generated with [Claude Code](https://claude.com/claude-code)`. Xem CI một lần. **Không merge** khi người dùng chưa nói "duyệt"/"merge".
@@ -120,7 +120,7 @@ Quyết định kỹ thuật đã tự chọn:
 - `Summary(long revenue, long ticketsOnline, long ticketsCounter, List<ShowtimeFill> showtimes, PreviousWeek previous, long onSale, long onSaleNextDay, NoSeatOrders noSeat, Instant asOf)`. Tên trường cũ giữ nguyên (`scripts/smoke.sh:92` đang gọi).
 - `PreviousWeek(LocalDate date, long revenue, long soldSeats, long totalSeats)`: `date - 7`, tính tới mốc `min(now, hết ngày date) - 7 ngày`. `soldSeats` = vé khác `VOID` của các suất chiếu ngày đó có `paid_at` trước mốc; `totalSeats` = ghế khác `BLOCKED` của các suất đó; bỏ suất `CANCELLED`.
 - `onSale`, `onSaleNextDay`: suất `ON_SALE`, `sales_close_at > now`, chiếu ngày `date` / `date + 1`.
-- `NoSeatOrders(long orders, long pending, long amount, String latestCode)`: đơn `PAID_NO_SEAT` hoặc `REFUNDED` của cụm có `updated_at` trong ngày; `pending` = số còn `PAID_NO_SEAT`; `latestCode` null khi không có. (Đơn này không có `paid_at`; ở v1 `REFUNDED` chỉ sinh từ `PAID_NO_SEAT`.)
+- `NoSeatOrders(long orders, long pending, long amount, long pendingAmount, String latestCode)`: đơn `REFUNDED` của cụm có `updated_at` trong ngày, cộng mọi đơn còn `PAID_NO_SEAT` tới hết ngày đó (hoàn tiền kẹt qua đêm vẫn phải thấy); `pending`, `pendingAmount` = phần còn `PAID_NO_SEAT`; `latestCode` ưu tiên đơn chưa hoàn, null khi không có. (Sửa sau review 23/12.) (Đơn này không có `paid_at`; ở v1 `REFUNDED` chỉ sinh từ `PAID_NO_SEAT`.)
 - `DayRevenue(LocalDate date, long revenue, long online, long counter)`; `revenue = online + counter`.
 - `V5`: `orders (cinema_id, paid_at) where status = 'PAID'`, `orders (showtime_id)`, `orders (cinema_id, updated_at) where status in ('PAID_NO_SEAT', 'REFUNDED')`, `showtime_state (cinema_id, starts_at)`.
 
@@ -129,7 +129,7 @@ Quyết định kỹ thuật đã tự chọn:
   - `summaryShowsStatusFormatAndRevenuePerShowtime`: 12/12/2030 17:00 VN; suất A 17:30, B 20:00, 6 ghế mỗi suất; A bán ghế 1, 2 online, B bán ghế 3 ở quầy; `clock` tới 18:00 ⇒ A `salesStatus = "CLOSED"`, `revenue = 170000`; B `"ON_SALE"`, `75000`; cả hai có `format`, `ageRating` khác null; `onSale = 1`.
   - `summarySkipsCancelledShowtimes`: đặt B `sales_status = 'CANCELLED'` ⇒ `showtimes` còn 1, `onSale` không tính B.
   - `summaryComparesSameWeekdayUpToSameTime`: suất chiếu 12/12 6 ghế; đơn 2 ghế `paid_at = 2030-12-12T11:00:00Z`, đơn 1 ghế `2030-12-12T13:00:00Z` (sửa bằng `OwnerSql`); `clock` = `2030-12-19T12:00:00Z`, `date=2030-12-19` ⇒ `previous.date = "2030-12-12"`, `revenue = 170000`, `soldSeats = 2`, `totalSeats = 6`.
-  - `summaryCountsNoSeatOrders`: đơn 170.000 đổi bằng `OwnerSql` sang `REFUNDED`, `updated_at` trong ngày ⇒ `orders 1, pending 0, amount 170000`, `latestCode` = mã đơn; đổi `PAID_NO_SEAT` ⇒ `pending 1`; `updated_at` hôm trước ⇒ `orders 0`, `latestCode` null.
+  - `summaryCountsNoSeatOrders`: đơn 170.000 đổi bằng `OwnerSql` sang `REFUNDED`, `updated_at` trong ngày ⇒ `orders 1, pending 0, amount 170000`, `latestCode` = mã đơn; đổi `PAID_NO_SEAT` ⇒ `pending 1`; `REFUNDED` từ hôm trước ⇒ `orders 0`, `latestCode` null; `PAID_NO_SEAT` từ hôm trước ⇒ vẫn `pending 1`.
   - `revenue7dSplitsChannels`: online 170.000 + quầy 75.000 hôm nay ⇒ phần tử cuối `online 170000, counter 75000, revenue 245000`; ngày trống là 0/0/0; đủ 7 phần tử.
   - `reportsForbiddenOutsideScope`: `CINEMA_MANAGER` của cụm khác và `CASHIER` gọi `summary`, `revenue-7d` ⇒ 403 `FORBIDDEN`.
 - [ ] **Step 3:** `./mvnw -q -pl booking-service -am test -Dtest='AdminReportApiTest' -Dsurefire.failIfNoSpecifiedTests=false` ⇒ FAIL (thiếu trường, suất hủy còn trong danh sách). `reportsForbiddenOutsideScope` xanh ngay: hành vi có sẵn, chưa có test.

@@ -6,9 +6,14 @@ import com.cinema.core.support.CoreTestBase;
 import com.cinema.core.support.Layouts;
 import com.cinema.core.sync.InventoryPayload;
 import com.cinema.testsupport.TestHttp;
+import com.cinema.testsupport.TestResponse;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -128,13 +133,36 @@ class ShowtimeApiTest extends CoreTestBase {
         assertThat(status(id)).isEqualTo("ON_SALE");
     }
 
+    /** Mở bán mất phản hồi: booking đã bán, core còn nháp. Hủy nháp phải đóng luôn bên booking. */
     @Test
-    void cancelDraftDoesNotCallBooking() {
+    void cancelDraftClosesInventoryLeftByLostOpen() {
         UUID id = createShowtime(tenant.ownerToken(), room, movie128, "2030-12-12T19:30:00+07:00");
+        bookingSync.loseNextReply();
+        assertThat(open(tenant.ownerToken(), id).body().get(0).path("code").asString()).isEqualTo("SYNC_FAILED");
+        assertThat(bookingSync.inventory(id)).isNotNull();
+        assertThat(status(id)).isEqualTo("DRAFT");
         var r = http.post("/api/v1/core/admin/showtimes/" + id + "/cancel", Map.of(), TestHttp.bearer(tenant.ownerToken()));
         assertThat(r.status()).isEqualTo(200);
-        assertThat(bookingSync.cancelled()).isEmpty();
+        assertThat(bookingSync.cancelled()).containsExactly(id);
         assertThat(status(id)).isEqualTo("CANCELLED");
+    }
+
+    @Test
+    void cancelDraftNeverOpenedIgnoresNotFoundFromBooking() {
+        UUID id = createShowtime(tenant.ownerToken(), room, movie128, "2030-12-12T19:30:00+07:00");
+        bookingSync.cancelReturns("NOT_FOUND");
+        var r = http.post("/api/v1/core/admin/showtimes/" + id + "/cancel", Map.of(), TestHttp.bearer(tenant.ownerToken()));
+        assertThat(r.status()).isEqualTo(200);
+        assertThat(status(id)).isEqualTo("CANCELLED");
+    }
+
+    @Test
+    void cancelDraftKeepsDraftWhenBookingDown() {
+        UUID id = createShowtime(tenant.ownerToken(), room, movie128, "2030-12-12T19:30:00+07:00");
+        bookingSync.failNext();
+        var r = http.post("/api/v1/core/admin/showtimes/" + id + "/cancel", Map.of(), TestHttp.bearer(tenant.ownerToken()));
+        assertThat(r.code()).isEqualTo("SYNC_FAILED");
+        assertThat(status(id)).isEqualTo("DRAFT");
     }
 
     @Test
@@ -177,5 +205,51 @@ class ShowtimeApiTest extends CoreTestBase {
         assertThat(r.body().get(0).path("code").asString()).isEqualTo("PRICE_MISSING");
         assertThat(bookingSync.inventory(id)).isNull();
         assertThat(status(id)).isEqualTo("DRAFT");
+    }
+
+    private String publicStartsAt(UUID id) {
+        return http.get("/api/v1/core/public/showtimes/" + id, Map.of("X-Tenant", tenant.slug())).text("startsAt");
+    }
+
+    @Test
+    void updateDoesNotOverwriteShowtimeOpenedMeanwhile() throws Exception {
+        UUID id = createShowtime(tenant.ownerToken(), room, movie128, "2030-12-12T19:30:00+07:00");
+        var pool = Executors.newSingleThreadExecutor();
+        try {
+            var edited = new CompletableFuture<TestResponse>();
+            bookingSync.beforeOpen(() -> {
+                edited.completeAsync(() -> http.put("/api/v1/core/admin/showtimes/" + id, Map.of("roomId", room, "movieId", movie128,
+                        "startsAt", "2030-12-12T20:00:00+07:00", "format", "2D", "language", "SUB"),
+                        TestHttp.bearer(tenant.ownerToken())), pool);
+                awaitLockWaiters(1);
+            });
+            assertThat(open(tenant.ownerToken(), id).body().get(0).path("ok").asBoolean()).isTrue();
+            var r = edited.get(10, TimeUnit.SECONDS);
+            assertThat(r.status()).isEqualTo(409);
+            assertThat(r.code()).isEqualTo("SHOWTIME_NOT_DRAFT");
+            assertThat(publicStartsAt(id)).isEqualTo("2030-12-12T12:30:00Z");
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void openUsesShowtimeEditedMeanwhile() throws Exception {
+        UUID id = createShowtime(tenant.ownerToken(), room, movie128, "2030-12-12T19:30:00+07:00");
+        var pool = Executors.newSingleThreadExecutor();
+        try (var editor = ownerTx(); var ps = editor.prepareStatement("""
+                update core.showtime set starts_at = starts_at + interval '30 minutes', ends_at = ends_at + interval '30 minutes',
+                                         sales_close_at = sales_close_at + interval '30 minutes' where id = ?""")) {
+            ps.setObject(1, id);
+            assertThat(ps.executeUpdate()).isEqualTo(1);
+            var opened = pool.submit(() -> open(tenant.ownerToken(), id));
+            awaitLockWaiters(1);
+            editor.commit();
+            assertThat(opened.get(10, TimeUnit.SECONDS).body().get(0).path("ok").asBoolean()).isTrue();
+            assertThat(bookingSync.inventory(id).startsAt()).isEqualTo(Instant.parse("2030-12-12T13:00:00Z"));
+            assertThat(publicStartsAt(id)).isEqualTo("2030-12-12T13:00:00Z");
+        } finally {
+            pool.shutdownNow();
+        }
     }
 }

@@ -4,6 +4,10 @@ import com.cinema.testsupport.CinemaContainers;
 import com.cinema.testsupport.TestHttp;
 import com.cinema.testsupport.TestJwt;
 import com.cinema.testsupport.TestResponse;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.SQLException;
+import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -117,6 +121,40 @@ public abstract class CoreTestBase {
 
     protected TestResponse login(String email, String password) {
         return http.post("/api/v1/core/auth/login", Map.of("email", email, "password", password), Map.of());
+    }
+
+    /** Kết nối của owner, chưa commit, để test tự giữ khóa. */
+    protected static Connection ownerTx() throws SQLException {
+        Connection c = DriverManager.getConnection(CinemaContainers.jdbcUrl(), "cinema_owner", "owner");
+        c.setAutoCommit(false);
+        return c;
+    }
+
+    /** Chờ tới khi đủ số kết nối của core-api kẹt khóa. Dùng superuser vì role thường không thấy wait_event của role khác. */
+    protected static void awaitLockWaiters(int expected) {
+        var pg = CinemaContainers.POSTGRES;
+        long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+        try (Connection c = DriverManager.getConnection(pg.getJdbcUrl(), pg.getUsername(), pg.getPassword());
+             var ps = c.prepareStatement(
+                     "select count(*) from pg_stat_activity where usename = 'core_app' and wait_event_type = 'Lock'")) {
+            while (true) {
+                try (var rs = ps.executeQuery()) {
+                    rs.next();
+                    if (rs.getInt(1) >= expected) {
+                        return;
+                    }
+                }
+                if (System.nanoTime() > deadline) {
+                    throw new AssertionError("không thấy " + expected + " kết nối kẹt khóa sau 5 giây");
+                }
+                Thread.sleep(20);
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException(e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
     }
 
     public record TenantFixture(UUID id, String slug, String ownerEmail, String ownerToken) {
