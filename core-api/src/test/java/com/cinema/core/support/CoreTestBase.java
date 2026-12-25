@@ -11,9 +11,13 @@ import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -134,6 +138,22 @@ public abstract class CoreTestBase {
         Connection c = DriverManager.getConnection(CinemaContainers.jdbcUrl(), "cinema_owner", "owner");
         c.setAutoCommit(false);
         return c;
+    }
+
+    /** Giữ khóa dòng `sql` chọn, chờ cả hai lời gọi cùng kẹt rồi thả: chúng chạy sát nhau, không phụ thuộc may rủi. */
+    protected static List<TestResponse> race(String sql, UUID id, Callable<TestResponse> one, Callable<TestResponse> two) throws Exception {
+        var pool = Executors.newFixedThreadPool(2);
+        try (var holder = ownerTx(); var lock = holder.prepareStatement(sql)) {
+            lock.setObject(1, id);
+            lock.execute();
+            var a = pool.submit(one);
+            var b = pool.submit(two);
+            awaitLockWaiters(2);
+            holder.commit();
+            return List.of(a.get(10, TimeUnit.SECONDS), b.get(10, TimeUnit.SECONDS));
+        } finally {
+            pool.shutdownNow();
+        }
     }
 
     /** Chờ tới khi đủ số kết nối của core-api kẹt khóa. Dùng superuser vì role thường không thấy wait_event của role khác. */

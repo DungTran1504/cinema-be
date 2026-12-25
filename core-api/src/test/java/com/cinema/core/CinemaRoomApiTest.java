@@ -112,6 +112,17 @@ class CinemaRoomApiTest extends CoreTestBase {
     }
 
     @Test
+    void concurrentRoomSavesWithSameVersionOnlyOneWins() throws Exception {
+        UUID roomId = createRoom(tenant.ownerToken(), cinemaId, Layouts.twoBySix());
+        var results = race("select 1 from core.room where id = ? for update", roomId,
+                () -> saveRoom(roomId, Layouts.sampleRoom3(), 0), () -> saveRoom(roomId, Layouts.withBroken(Layouts.twoBySix(), "A6"), 0));
+        assertThat(results).extracting(TestResponse::status).containsExactlyInAnyOrder(200, 409);
+        var winner = results.stream().filter(r -> r.status() == 200).findFirst().orElseThrow();
+        var after = http.get("/api/v1/core/admin/rooms/" + roomId, TestHttp.bearer(tenant.ownerToken()));
+        assertThat(after.body()).isEqualTo(winner.body());
+    }
+
+    @Test
     void roomUpdateWithoutVersionStillWorks() {
         UUID roomId = createRoom(tenant.ownerToken(), cinemaId, Layouts.twoBySix());
         assertThat(saveRoom(roomId, Layouts.sampleRoom3(), null).status()).isEqualTo(200);

@@ -76,6 +76,17 @@ class MovieApiTest extends CoreTestBase {
     }
 
     @Test
+    void concurrentMovieSavesWithSameVersionOnlyOneWins() throws Exception {
+        UUID id = createMovie(tenant.ownerToken(), "Phim A", 90);
+        var results = race("select 1 from core.movie where id = ? for update", id, () -> saveMovie(id, "Của người một", 0),
+                () -> saveMovie(id, "Của người hai", 0));
+        assertThat(results).extracting(TestResponse::status).containsExactlyInAnyOrder(200, 409);
+        var winner = results.stream().filter(r -> r.status() == 200).findFirst().orElseThrow();
+        var after = http.get("/api/v1/core/admin/movies", TestHttp.bearer(tenant.ownerToken()));
+        assertThat(after.body().get(0)).isEqualTo(winner.body());
+    }
+
+    @Test
     void movieUpdateWithoutVersionStillWorks() {
         UUID id = createMovie(tenant.ownerToken(), "Phim A", 90);
         assertThat(saveMovie(id, "Phim B", null).status()).isEqualTo(200);
