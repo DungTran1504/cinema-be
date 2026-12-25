@@ -40,9 +40,9 @@
 | Trình vẽ | `Tối đa 26 hàng × 40 cột` | API cho 30 × 40 | FE giữ 26 (A–Z) |
 | — | Xóa phim, phòng, cụm | không có API, thiết kế không vẽ | Không làm |
 
-## Câu cần người dùng chốt
+## Đã chốt với người dùng 25/12: cả 6 câu theo đề xuất
 
-Các task viết theo đề xuất. Chọn khác thì sửa đúng chỗ ghi ở "Không đồng ý".
+Các task đã viết theo đề xuất. Phần "Không đồng ý ⇒" giữ lại để tham khảo.
 
 1. **Hai người cùng sửa một phòng hoặc một phim (Task 1, 2, 6, 9).** Hiện người lưu sau đè mất bản của người trước, không ai biết; với trình vẽ có thể mất nửa tiếng vẽ. Đề xuất **thêm số phiên bản**: lưu trên bản cũ ⇒ server từ chối 409, màn hình báo và cho chọn lấy bản mới hoặc lưu đè. Thông tin cụm (3 ô chữ) thì không cần. Không đồng ý ⇒ bỏ cột `version`, giữ cách người sau thắng.
 2. **Dung lượng poster (Task 6).** Thiết kế ghi 5 MB, server nhận 2 MB. Đề xuất **giữ 2 MB và đổi chữ**: poster 600 × 900 thường dưới 500 KB, ảnh nằm trong Postgres và khách tải bằng điện thoại. Không đồng ý ⇒ đổi `MediaService.MAX_BYTES`, trang khách nặng hơn.
@@ -66,6 +66,7 @@ Quyết định kỹ thuật tự chọn:
 
 ## Global Constraints
 
+- **Đã duyệt 25/12:** kế hoạch (cinema-be#29) và 6 câu trên.
 - **Nhánh:** `feat/buoc-6b-phim-phong-trinh-ve` ở cả hai repo: `git fetch origin && git switch -c feat/buoc-6b-phim-phong-trinh-ve --no-track origin/main`. Không worktree. `cinema-be` = Task 1–2 (1 PR), `cinema-fe` = Task 3–10 (1 PR, dựng trên backend local chạy từ nhánh vá). PR FE ghi `Phụ thuộc DungTran1504/cinema-be#<số> (merge và triển khai trước)`. File chưa theo dõi trong `cinema-be` (`docs/design-handoff*`, `docs/experiments/raw/*`): để nguyên, chỉ `git add` đúng file.
 - **Node 20.19.0:** đầu mỗi lệnh `export PATH="$HOME/.nvm/versions/node/v20.19.0/bin:$PATH"`, dùng `npx ng`. Java: `export JAVA_HOME=$(/usr/libexec/java_home -v 21)`.
 - **Git:** commit tiếng Việt, kết thúc `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>`. Push: `git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push -u origin <nhánh>`. PR base `main`, kết thúc `🤖 Generated with [Claude Code](https://claude.com/claude-code)`. Xem CI một lần. **Không merge** khi người dùng chưa nói "duyệt"/"merge".
