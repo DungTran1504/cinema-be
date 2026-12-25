@@ -252,4 +252,37 @@ class ShowtimeApiTest extends CoreTestBase {
             pool.shutdownNow();
         }
     }
+
+    @Test
+    void openWaitsForRoomBeingEdited() throws Exception {
+        UUID id = createShowtime(tenant.ownerToken(), room, movie128, "2030-12-12T19:30:00+07:00");
+        var pool = Executors.newSingleThreadExecutor();
+        try (var editor = ownerTx();
+             var head = editor.prepareStatement(
+                     "update core.room set name = 'Phòng Mới', rows = 1, cols = 3, row_labels = '{C}' where id = ?");
+             var clear = editor.prepareStatement("delete from core.seat where room_id = ?");
+             var add = editor.prepareStatement("""
+                     insert into core.seat (id, tenant_id, room_id, row_idx, col_idx, col_span, seat_type, label)
+                     values (gen_random_uuid(), ?, ?, 0, 1, 1, 'NORMAL', 'C1')""")) {
+            head.setObject(1, room);
+            assertThat(head.executeUpdate()).isEqualTo(1);
+            clear.setObject(1, room);
+            assertThat(clear.executeUpdate()).isEqualTo(9);
+            add.setObject(1, tenant.id());
+            add.setObject(2, room);
+            add.executeUpdate();
+            var opened = pool.submit(() -> open(tenant.ownerToken(), id));
+            awaitLockWaiters(1);
+            editor.commit();
+            assertThat(opened.get(10, TimeUnit.SECONDS).body().get(0).path("ok").asBoolean()).isTrue();
+            InventoryPayload p = bookingSync.inventory(id);
+            assertThat(p.seats()).extracting(InventoryPayload.InventorySeat::label).containsExactly("C1");
+            assertThat(p.rows()).isEqualTo(1);
+            assertThat(p.cols()).isEqualTo(3);
+            assertThat(p.rowLabels()).containsExactly("C");
+            assertThat(p.roomName()).isEqualTo("Phòng Mới");
+        } finally {
+            pool.shutdownNow();
+        }
+    }
 }

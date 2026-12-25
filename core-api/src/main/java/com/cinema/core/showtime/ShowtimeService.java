@@ -228,6 +228,8 @@ public class ShowtimeService {
         if (!status.equals(ShowtimeStatus.DRAFT.name())) {
             throw new ApiException(HttpStatus.CONFLICT, "SHOWTIME_NOT_DRAFT", "Suất đã hủy");
         }
+        // Chặn người đang sửa phòng tới khi mở xong, để tên phòng, khung lưới và ghế cùng một bản.
+        jdbc.sql("select id from room where id = ? for share").param(v.roomId()).query(UUID.class).single();
         List<InventoryPayload.InventorySeat> seats = new ArrayList<>();
         for (SeatRow s : cinemas.seatsOf(v.roomId())) {
             seats.add(new InventoryPayload.InventorySeat(s.id(), s.label(), s.type(), v.prices().getOrDefault(s.type().name(), 0L), s.broken(),
@@ -239,9 +241,10 @@ public class ShowtimeService {
             throw new ApiException(HttpStatus.CONFLICT, "PRICE_MISSING", "Chưa đặt giá cho loại ghế: " + String.join(", ", unpriced));
         }
         String cinemaName = cinemas.cinema(v.cinemaId()).name();
-        var layout = cinemas.room(v.roomId()).layout();
+        var room = cinemas.room(v.roomId());
+        var layout = room.layout();
         MovieView movie = movies.find(v.movieId()).orElseThrow(Access::notFound);
-        bookingSync.openInventory(id, new InventoryPayload(tenant, v.cinemaId(), cinemaName, v.roomName(), v.movieTitle(),
+        bookingSync.openInventory(id, new InventoryPayload(tenant, v.cinemaId(), cinemaName, room.name(), v.movieTitle(),
                 v.startsAt(), v.salesCloseAt(), layout.rows(), layout.cols(), layout.rowLabels(), seats, v.format(), v.language(),
                 movie.ageRating(), movie.posterUrl()));
         jdbc.sql("update showtime set status = 'ON_SALE' where id = ?").param(id).update();
