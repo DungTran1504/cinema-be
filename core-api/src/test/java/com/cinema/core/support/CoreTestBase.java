@@ -1,6 +1,7 @@
 package com.cinema.core.support;
 
 import com.cinema.testsupport.CinemaContainers;
+import com.cinema.testsupport.MutableClock;
 import com.cinema.testsupport.TestHttp;
 import com.cinema.testsupport.TestJwt;
 import com.cinema.testsupport.TestResponse;
@@ -8,6 +9,7 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -35,12 +37,16 @@ public abstract class CoreTestBase {
     @Autowired
     protected RecordingPaymockSync paymockSync;
 
+    @Autowired
+    protected MutableClock clock;
+
     protected TestHttp http;
     protected final String platform = TestJwt.platformAdmin();
 
     @BeforeEach
     void setUpHttp() {
         http = new TestHttp(port);
+        clock.setInstant(Instant.now());
         bookingSync.reset();
         paymockSync.reset();
     }

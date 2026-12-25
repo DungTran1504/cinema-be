@@ -28,6 +28,11 @@ class MovieController {
         return movies.list(status);
     }
 
+    @GetMapping("/stats")
+    List<MovieStats> stats() {
+        return movies.stats();
+    }
+
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     MovieView create(@RequestBody MovieRequest r) {
