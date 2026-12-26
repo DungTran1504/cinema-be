@@ -127,7 +127,7 @@ public class ReportController {
                 .query(Long.class).single();
     }
 
-    /** Đơn đã hoàn tính theo ngày hoàn (loại này không có paid_at); đơn chưa hoàn thì ngày nào cũng còn, và đứng trước. */
+    /** Đơn đã hoàn tính theo ngày hoàn, có paid_at là đơn rạp hủy nên bỏ; đơn chưa hoàn thì ngày nào cũng còn, và đứng trước. */
     private NoSeatOrders noSeat(UUID cinemaId, OffsetDateTime from, OffsetDateTime to) {
         return jdbc.sql("""
                         select count(*) as orders, count(*) filter (where status = 'PAID_NO_SEAT') as pending,
@@ -136,7 +136,7 @@ public class ReportController {
                                (array_agg(code order by status = 'PAID_NO_SEAT' desc, updated_at desc))[1] as latest_code
                         from orders
                         where cinema_id = ? and status in ('PAID_NO_SEAT', 'REFUNDED') and updated_at < ?
-                          and (status = 'PAID_NO_SEAT' or updated_at >= ?)""")
+                          and (status = 'PAID_NO_SEAT' or (paid_at is null and updated_at >= ?))""")
                 .params(cinemaId, to, from)
                 .query((rs, i) -> new NoSeatOrders(rs.getLong("orders"), rs.getLong("pending"), rs.getLong("amount"),
                         rs.getLong("pending_amount"), rs.getString("latest_code")))

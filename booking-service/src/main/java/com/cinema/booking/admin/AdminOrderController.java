@@ -4,6 +4,7 @@ import com.cinema.booking.order.OrderCodes;
 import com.cinema.booking.order.OrderStatus;
 import com.cinema.booking.order.OrderView;
 import com.cinema.booking.order.OrderViews;
+import com.cinema.booking.payment.StaffRefundService;
 import com.cinema.booking.security.StaffAccess;
 import com.cinema.common.db.Sql;
 import com.cinema.common.security.CinemaPrincipal;
@@ -19,10 +20,14 @@ import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -41,15 +46,23 @@ public class AdminOrderController {
     public record Detail(OrderView order, List<OrderEvent> events) {
     }
 
+    public record RefundRequest(String reason) {
+    }
+
     private record Totals(long orders, long tickets) {
     }
 
     private final JdbcClient jdbc;
     private final OrderViews views;
+    private final StaffRefundService refunds;
+    private final TransactionTemplate readTx;
 
-    AdminOrderController(JdbcClient jdbc, OrderViews views) {
+    AdminOrderController(JdbcClient jdbc, OrderViews views, StaffRefundService refunds, PlatformTransactionManager tx) {
         this.jdbc = jdbc;
         this.views = views;
+        this.refunds = refunds;
+        this.readTx = new TransactionTemplate(tx);
+        this.readTx.setReadOnly(true);
     }
 
     /** Đếm và nạp danh sách là nhiều câu: REPEATABLE_READ để cả trang là một thời điểm. */
@@ -151,6 +164,13 @@ public class AdminOrderController {
         List<OrderEvent> events = jdbc.sql("select status, note, at from order_event where order_id = ? order by at").param(id)
                 .query((rs, i) -> new OrderEvent(rs.getString("status"), rs.getString("note"), Sql.instant(rs, "at"))).list();
         return new Detail(order, events);
+    }
+
+    /** Không @Transactional: bên trong gọi cổng thanh toán. */
+    @PostMapping("/{id}/refund")
+    public Detail refund(@PathVariable UUID id, @RequestBody RefundRequest r) {
+        refunds.refund(id, r.reason(), StaffAccess.requireAny(StaffAccess.MANAGERS));
+        return readTx.execute(s -> detail(id));
     }
 
     private static void requireCinema(CinemaPrincipal p, UUID cinemaId) {

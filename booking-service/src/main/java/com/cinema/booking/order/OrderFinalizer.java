@@ -24,7 +24,8 @@ public class OrderFinalizer {
 
     public enum Outcome { APPLIED, NEEDS_REFUND, STALE, AMOUNT_MISMATCH, UNKNOWN_ORDER }
 
-    public record OrderRow(UUID id, UUID tenantId, UUID showtimeId, UUID holdId, String status, long amount, String channel) {
+    public record OrderRow(UUID id, UUID tenantId, UUID showtimeId, UUID holdId, String status, long amount, String channel, String code,
+                           UUID cinemaId, Instant paidAt) {
     }
 
     private final JdbcClient jdbc;
@@ -112,6 +113,8 @@ public class OrderFinalizer {
         OrderRow o = lockOrder(orderId);
         if (o.status().equals(OrderStatus.PAID_NO_SEAT.name())) {
             setStatus(o, OrderStatus.REFUNDED, "Đã hoàn tiền tự động");
+        } else if (o.status().equals(OrderStatus.REFUND_PENDING.name())) {
+            setStatus(o, OrderStatus.REFUNDED, "Đã hoàn tiền qua cổng thanh toán");
         }
     }
 
@@ -159,7 +162,8 @@ public class OrderFinalizer {
     public Optional<OrderRow> find(UUID orderId) {
         return jdbc.sql("select * from orders where id = ?").param(orderId).query((rs, i) -> new OrderRow(rs.getObject("id", UUID.class),
                 rs.getObject("tenant_id", UUID.class), rs.getObject("showtime_id", UUID.class), rs.getObject("hold_id", UUID.class),
-                rs.getString("status"), rs.getLong("amount"), rs.getString("channel"))).optional();
+                rs.getString("status"), rs.getLong("amount"), rs.getString("channel"), rs.getString("code"),
+                rs.getObject("cinema_id", UUID.class), Sql.instant(rs, "paid_at"))).optional();
     }
 
     public OrderRow lockOrder(UUID orderId) {

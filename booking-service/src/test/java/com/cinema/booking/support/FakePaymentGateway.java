@@ -25,6 +25,9 @@ public class FakePaymentGateway implements PaymentGateway {
     private volatile boolean failCancelOnce;
     private final List<String> cancels = new CopyOnWriteArrayList<>();
     private volatile boolean loseRefundResponseOnce;
+    private volatile boolean down;
+    private volatile Runnable duringRefund;
+    private final List<String> refundCalls = new CopyOnWriteArrayList<>();
     private volatile java.util.concurrent.CountDownLatch createEntered;
     private volatile java.util.concurrent.CountDownLatch createRelease;
 
@@ -39,6 +42,9 @@ public class FakePaymentGateway implements PaymentGateway {
         failCancelOnce = false;
         cancels.clear();
         loseRefundResponseOnce = false;
+        down = false;
+        duringRefund = null;
+        refundCalls.clear();
         createEntered = null;
         createRelease = null;
     }
@@ -52,6 +58,21 @@ public class FakePaymentGateway implements PaymentGateway {
     /** Cổng hoàn tiền xong nhưng phản hồi bị mất (timeout). */
     public void loseRefundResponseOnce() {
         loseRefundResponseOnce = true;
+    }
+
+    /** Cổng chết hẳn: hoàn tiền và hỏi trạng thái đều lỗi. */
+    public void down(boolean down) {
+        this.down = down;
+    }
+
+    /** Chạy {@code action} một lần, đúng lúc cổng đang xử lý lệnh hoàn kế tiếp. */
+    public void duringNextRefund(Runnable action) {
+        duringRefund = action;
+    }
+
+    /** Mọi lời gọi hoàn tiền, kể cả lỗi; {@link #refunds} chỉ ghi lần tiền thật sự đi. */
+    public List<String> refundCalls() {
+        return refundCalls;
     }
 
     public void setPayment(String paymentId, String status, long amount) {
@@ -117,6 +138,9 @@ public class FakePaymentGateway implements PaymentGateway {
 
     @Override
     public GatewayPayment get(String merchantCode, String secret, String paymentId) {
+        if (down) {
+            throw unavailable();
+        }
         return new GatewayPayment(paymentId, statuses.getOrDefault(paymentId, "PENDING"), amounts.getOrDefault(paymentId, 0L));
     }
 
@@ -136,6 +160,15 @@ public class FakePaymentGateway implements PaymentGateway {
 
     @Override
     public void refund(String merchantCode, String secret, String paymentId) {
+        refundCalls.add(paymentId);
+        Runnable action = duringRefund;
+        if (action != null) {
+            duringRefund = null;
+            action.run();
+        }
+        if (down) {
+            throw unavailable();
+        }
         if (failRefundOnce) {
             failRefundOnce = false;
             throw new ApiException(HttpStatus.BAD_GATEWAY, "PAYMENT_GATEWAY_UNAVAILABLE", "Cổng thanh toán không phản hồi");
@@ -151,5 +184,9 @@ public class FakePaymentGateway implements PaymentGateway {
         }
         refunds.add(paymentId);
         statuses.put(paymentId, "REFUNDED");
+    }
+
+    private static ApiException unavailable() {
+        return new ApiException(HttpStatus.BAD_GATEWAY, "PAYMENT_GATEWAY_UNAVAILABLE", "Cổng thanh toán không phản hồi");
     }
 }

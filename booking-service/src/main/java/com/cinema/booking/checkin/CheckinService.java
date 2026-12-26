@@ -69,14 +69,16 @@ public class CheckinService {
         }
         List<UUID> valid = tickets.stream().filter(t -> t.status().equals("VALID")).map(TicketRow::id).toList();
         if (valid.isEmpty()) {
-            Instant usedAt = tickets.stream().map(TicketRow::usedAt).filter(Objects::nonNull).max(Comparator.naturalOrder()).orElse(null);
-            return result(usedAt != null ? "ALREADY_USED" : "VOID", tickets, show, usedAt);
+            return rejected(tickets, show);
         }
+        // Khóa theo thứ tự id như lúc hủy đơn, để hai bên không khóa chéo nhau.
+        jdbc.sql("select id from ticket where id = any(?) order by id for update").param(valid.toArray(UUID[]::new)).query(UUID.class).list();
         Instant now = clock.instant();
         List<UUID> admitted = jdbc.sql("update ticket set status = 'USED', used_at = ? where id = any(?) and status = 'VALID' returning id")
                 .params(Sql.ts(now), valid.toArray(UUID[]::new)).query(UUID.class).list();
         if (admitted.isEmpty()) {
-            return result("ALREADY_USED", tickets, show, now);
+            // Vé vừa đổi trong lúc chờ khóa: cửa khác đã quét, hoặc đơn bị hủy.
+            return rejected(tickets("t.id = any(?)", tickets.stream().map(TicketRow::id).toArray(UUID[]::new)), show);
         }
         return result("VALID", tickets.stream().filter(t -> admitted.contains(t.id())).toList(), show, null);
     }
@@ -119,7 +121,7 @@ public class CheckinService {
         return n >= 1 && n <= all.size() ? List.of(all.get(n - 1)) : List.of();
     }
 
-    private List<TicketRow> tickets(String where, UUID id) {
+    private List<TicketRow> tickets(String where, Object id) {
         return jdbc.sql("""
                         select t.*, si.seat_type from ticket t
                         left join seat_inventory si on si.showtime_id = t.showtime_id and si.seat_id = t.seat_id
@@ -129,6 +131,11 @@ public class CheckinService {
                         rs.getObject("showtime_id", UUID.class), rs.getString("seat_label"), rs.getString("status"),
                         Sql.instant(rs, "used_at"), "COUPLE".equals(rs.getString("seat_type")) ? 2 : 1))
                 .list();
+    }
+
+    private static CheckinResult rejected(List<TicketRow> tickets, Show show) {
+        Instant usedAt = tickets.stream().map(TicketRow::usedAt).filter(Objects::nonNull).max(Comparator.naturalOrder()).orElse(null);
+        return result(usedAt != null ? "ALREADY_USED" : "VOID", tickets, show, usedAt);
     }
 
     private static CheckinResult result(String result, List<TicketRow> tickets, Show show, Instant usedAt) {

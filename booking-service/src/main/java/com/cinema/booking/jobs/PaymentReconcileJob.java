@@ -20,7 +20,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/** Đối soát đơn chờ thanh toán quá hạn với cổng, và thử hoàn tiền lại cho đơn PAID_NO_SEAT. */
+/** Đối soát đơn chờ thanh toán quá hạn với cổng, và thử hoàn tiền lại cho đơn PAID_NO_SEAT, REFUND_PENDING. */
 @Component
 public class PaymentReconcileJob {
 
@@ -74,10 +74,12 @@ public class PaymentReconcileJob {
             }
             withTenant(t, () -> reconcile(t));
         }
-        var noSeat = jobs.jdbc().sql("select id, tenant_id from orders where status = 'PAID_NO_SEAT' order by updated_at limit ?")
+        var unrefunded = jobs.jdbc().sql("""
+                        select id, tenant_id from orders where status in ('PAID_NO_SEAT', 'REFUND_PENDING')
+                        order by updated_at limit ?""")
                 .param(batchSize)
                 .query((rs, i) -> new Target(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), null, 0)).list();
-        for (Target t : noSeat) {
+        for (Target t : unrefunded) {
             if (System.nanoTime() > deadline) {
                 return;
             }

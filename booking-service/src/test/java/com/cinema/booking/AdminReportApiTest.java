@@ -319,4 +319,53 @@ class AdminReportApiTest extends BookingTestBase {
         assertThat(p.path("totalSeats").asLong()).isZero();
         assertThat(revenue7d(other, st).body()).allSatisfy(d -> assertThat(d.path("revenue").asLong()).isZero());
     }
+
+    /** Rạp hủy đơn: trừ khỏi ngày đã bán, và không lẫn vào "đơn không giữ được ghế". */
+    @Test
+    void staffRefundLeavesRevenueAndNoSeatCount() {
+        clock.setInstant(Instant.parse("2030-12-12T10:00:00Z"));
+        var t = tenant();
+        var st = openShowtime(t, 6, 0, Instant.parse("2030-12-14T14:00:00Z"));
+        paidOnlineOrder(t, st, st.seat(1));
+        var online = paidOnlineOrder(t, st, st.seat(2), st.seat(3));
+        UUID cashier = UUID.randomUUID();
+        var counter = counterOrder(t, cashier, holdAsCashier(t, cashier, st, st.seat(4)), "CASH");
+        var stuck = paidOnlineOrder(t, st, st.seat(5));
+        assertThat(summary(t, st, "2030-12-12").body().path("revenue").asLong()).isEqualTo(395_000L);
+
+        // Hủy vào hôm sau.
+        clock.setInstant(Instant.parse("2030-12-13T10:00:00Z"));
+        var owner = TestHttp.bearer(staffJwt(t, "TENANT_OWNER"));
+        for (var o : new TestResponse[] {online, counter, stuck}) {
+            gateway.down(o == stuck);
+            var r = http.post("/api/v1/booking/admin/orders/" + o.text("id") + "/refund", java.util.Map.of("reason", "Khách đổi suất"), owner);
+            assertThat(r.body().path("order").path("status").asString()).as(r.body().toString()).isEqualTo(o == stuck ? "REFUND_PENDING" : "REFUNDED");
+        }
+
+        var sold = summary(t, st, "2030-12-12").body();
+        assertThat(sold.path("revenue").asLong()).isEqualTo(75_000L);
+        assertThat(sold.path("ticketsOnline").asLong()).isEqualTo(1L);
+        assertThat(sold.path("ticketsCounter").asLong()).isZero();
+        assertThat(summary(t, st, "2030-12-13").body().path("revenue").asLong()).isZero();
+        for (String day : new String[] {"2030-12-12", "2030-12-13"}) {
+            var n = summary(t, st, day).body().path("noSeat");
+            assertThat(n.path("orders").asLong()).as(day).isZero();
+            assertThat(n.path("pending").asLong()).as(day).isZero();
+            assertThat(n.path("amount").asLong()).as(day).isZero();
+            assertThat(n.path("latestCode").isNull()).as(day).isTrue();
+        }
+        var show = summary(t, st, "2030-12-14").body().path("showtimes").get(0);
+        assertThat(show.path("sold").asLong()).isEqualTo(1L);
+        assertThat(show.path("available").asLong()).isEqualTo(5L);
+        assertThat(show.path("revenue").asLong()).isEqualTo(75_000L);
+        var days = revenue7d(t, st).body();
+        assertThat(days.get(5).path("date").asString()).isEqualTo("2030-12-12");
+        assertThat(days.get(5).path("online").asLong()).isEqualTo(75_000L);
+        assertThat(days.get(5).path("counter").asLong()).isZero();
+        assertThat(days.get(6).path("revenue").asLong()).isZero();
+        clock.setInstant(Instant.parse("2030-12-21T15:00:00Z"));
+        assertThat(summary(t, st, "2030-12-21").body().path("previous").path("soldSeats").asLong()).isEqualTo(1L);
+        // Không để lại đơn chờ hoàn cho job đối soát ở lớp test khác (chung DB).
+        OwnerSql.update("update orders set status = 'REFUNDED' where id = ?", UUID.fromString(stuck.text("id")));
+    }
 }
