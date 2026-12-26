@@ -24,6 +24,11 @@ public final class TestJwt {
     }
 
     public static String issue(UUID userId, UUID tenantId, Collection<String> roles, Collection<UUID> cinemaIds) {
+        return issue(userId, tenantId, roles, cinemaIds, null);
+    }
+
+    /** {@code name} null thì token không có claim này, như bản core-api cũ phát. */
+    public static String issue(UUID userId, UUID tenantId, Collection<String> roles, Collection<UUID> cinemaIds, String name) {
         try {
             var claims = new JWTClaimsSet.Builder()
                     .issuer("cinema-core")
@@ -31,6 +36,7 @@ public final class TestJwt {
                     .claim("tid", tenantId == null ? null : tenantId.toString())
                     .claim("roles", List.copyOf(roles))
                     .claim("cinemas", cinemaIds.stream().map(UUID::toString).toList())
+                    .claim("name", name)
                     .issueTime(new Date())
                     .expirationTime(Date.from(Instant.now().plusSeconds(900)))
                     .build();

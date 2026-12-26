@@ -11,7 +11,8 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
-public record CinemaPrincipal(UUID userId, UUID tenantId, Set<Role> roles, Set<UUID> cinemaIds) {
+/** {@code name} trống khi token phát từ bản core-api cũ. */
+public record CinemaPrincipal(UUID userId, UUID tenantId, Set<Role> roles, Set<UUID> cinemaIds, String name) {
 
     public static CinemaPrincipal from(Jwt jwt) {
         String tid = jwt.getClaimAsString(JwtClaimNames.TID);
@@ -26,7 +27,8 @@ public record CinemaPrincipal(UUID userId, UUID tenantId, Set<Role> roles, Set<U
             rawCinemas.forEach(c -> cinemas.add(UUID.fromString(c)));
         }
         return new CinemaPrincipal(UUID.fromString(jwt.getSubject()),
-                tid == null || tid.isBlank() ? null : UUID.fromString(tid), roles, cinemas);
+                tid == null || tid.isBlank() ? null : UUID.fromString(tid), roles, cinemas,
+                jwt.getClaimAsString(JwtClaimNames.NAME));
     }
 
     /** Principal của request hiện tại; ném 401 nếu chưa đăng nhập. */

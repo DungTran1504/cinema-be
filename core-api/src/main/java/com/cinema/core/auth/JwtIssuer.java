@@ -53,6 +53,7 @@ public class JwtIssuer {
                 .subject(user.id().toString())
                 .issuedAt(now)
                 .expiresAt(now.plus(ACCESS_TTL))
+                .claim(JwtClaimNames.NAME, user.name())
                 .claim(JwtClaimNames.ROLES, user.roles())
                 .claim(JwtClaimNames.CINEMAS, user.cinemaIds().stream().map(UUID::toString).toList());
         if (user.tenantId() != null) {

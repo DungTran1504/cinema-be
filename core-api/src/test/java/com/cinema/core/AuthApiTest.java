@@ -14,6 +14,9 @@ import com.cinema.testsupport.TestHttp;
 import com.cinema.testsupport.TestResponse;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -44,6 +47,7 @@ class AuthApiTest extends CoreTestBase {
         var jwt = jwtDecoder.decode(t.text("accessToken"));
         assertThat(jwt.getClaimAsString("tid")).isEqualTo(tenant.id().toString());
         assertThat(jwt.getClaimAsStringList("roles")).containsExactly("TENANT_OWNER");
+        assertThat(jwt.getClaimAsString("name")).isEqualTo("Chủ rạp");
         assertThat(t.body().path("expiresIn").asLong()).isEqualTo(900L);
         assertThat(t.body().path("user").path("tenantId").asString()).isEqualTo(tenant.id().toString());
     }
@@ -209,6 +213,84 @@ class AuthApiTest extends CoreTestBase {
         } finally {
             pool.shutdownNow();
         }
+    }
+
+    /** Đăng nhập trong lúc giao dịch khác giữ dòng tài khoản và chạy {@code change} rồi mới commit. */
+    private TestResponse loginWhile(UUID user, String change) throws Exception {
+        var pool = Executors.newSingleThreadExecutor();
+        try (var holder = ownerTx(); var lock = holder.prepareStatement("select id from core.user_account where id = ? for update");
+             var update = holder.prepareStatement(change)) {
+            lock.setObject(1, user);
+            lock.execute();
+            var loggedIn = pool.submit(() -> login(tenant.ownerEmail(), PASSWORD));
+            awaitLockWaiters(1);
+            update.setObject(1, user);
+            update.execute();
+            holder.commit();
+            return loggedIn.get(10, TimeUnit.SECONDS);
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    private static long liveTokens(UUID user) {
+        return OwnerSql.count("select count(*) from core.refresh_token where user_id = ? and revoked_at is null", user);
+    }
+
+    @Test
+    void loginWhileBeingLockedLeavesNoLiveToken() throws Exception {
+        UUID user = userId(login(tenant.ownerEmail(), PASSWORD));
+        OwnerSql.update("update core.refresh_token set revoked_at = now() where user_id = ?", user);
+        var r = loginWhile(user, "update core.user_account set active = false where id = ?");
+        assertThat(r.status()).isEqualTo(401);
+        assertThat(r.code()).isEqualTo("INVALID_CREDENTIALS");
+        assertThat(liveTokens(user)).isZero();
+    }
+
+    @Test
+    void loginWithPasswordJustChangedIsRejected() throws Exception {
+        UUID user = userId(login(tenant.ownerEmail(), PASSWORD));
+        OwnerSql.update("update core.refresh_token set revoked_at = now() where user_id = ?", user);
+        var r = loginWhile(user, "update core.user_account set password_hash = 'da-doi' where id = ?");
+        assertThat(r.status()).isEqualTo(401);
+        assertThat(r.code()).isEqualTo("INVALID_CREDENTIALS");
+        assertThat(liveTokens(user)).isZero();
+    }
+
+    @Test
+    void loginAndRefreshRecordLastSeen() {
+        var session = login(tenant.ownerEmail(), PASSWORD);
+        assertThat(lastSeen(session)).isEqualTo(clock.instant());
+        clock.advance(5, ChronoUnit.MINUTES);
+        assertThat(refresh(session.text("refreshToken")).status()).isEqualTo(200);
+        assertThat(lastSeen(session)).isEqualTo(clock.instant());
+    }
+
+    private static Instant lastSeen(TestResponse login) {
+        var at = (Timestamp) OwnerSql.single("select last_seen_at from core.user_account where id = ?", userId(login));
+        return at == null ? null : at.toInstant();
+    }
+
+    @Test
+    void responseTimeDoesNotRevealWhichAccountsExist() {
+        long wrongPassword = fastestRejection(tenant.ownerEmail(), "203.0.113.20");
+        long unknownEmail = fastestRejection("khong-co-ai@example.com", "203.0.113.21");
+        OwnerSql.update("update core.user_account set active = false where email = ?", tenant.ownerEmail());
+        long locked = fastestRejection(tenant.ownerEmail(), "203.0.113.22");
+        assertThat(unknownEmail).isGreaterThan(wrongPassword / 2);
+        assertThat(locked).isGreaterThan(wrongPassword / 2);
+    }
+
+    /** Lần nhanh nhất trong 4 lần sai: máy bận chỉ làm chậm đi, không làm nhanh lên. */
+    private long fastestRejection(String email, String ip) {
+        long best = Long.MAX_VALUE;
+        for (int i = 0; i < 4; i++) {
+            long start = System.nanoTime();
+            var r = loginFrom(email, "sai-mat-khau", ip);
+            best = Math.min(best, System.nanoTime() - start);
+            assertThat(r.code()).isEqualTo("INVALID_CREDENTIALS");
+        }
+        return best;
     }
 
     @Test

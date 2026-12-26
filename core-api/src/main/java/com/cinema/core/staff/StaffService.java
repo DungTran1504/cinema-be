@@ -40,7 +40,8 @@ public class StaffService {
     @Transactional(readOnly = true)
     public List<StaffView> list() {
         Access.requireAny(Role.TENANT_OWNER);
-        return jdbc.sql("select * from user_account where tenant_id = ? order by created_at").param(TenantContext.require())
+        return jdbc.sql("select " + UserAccounts.COLUMNS + " from user_account where tenant_id = ? order by created_at")
+                .param(TenantContext.require())
                 .query((rs, i) -> view(UserAccountsRow.of(rs))).list();
     }
 
@@ -91,7 +92,8 @@ public class StaffService {
     }
 
     private StaffView get(UUID id) {
-        return jdbc.sql("select * from user_account where id = ? and tenant_id = ?").params(id, TenantContext.require())
+        return jdbc.sql("select " + UserAccounts.COLUMNS + " from user_account where id = ? and tenant_id = ?")
+                .params(id, TenantContext.require())
                 .query((rs, i) -> view(UserAccountsRow.of(rs))).optional().orElseThrow(Access::notFound);
     }
 
