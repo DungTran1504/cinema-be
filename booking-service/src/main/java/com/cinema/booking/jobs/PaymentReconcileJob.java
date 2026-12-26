@@ -57,13 +57,14 @@ public class PaymentReconcileJob {
     @SchedulerLock(name = "payment-reconcile")
     public void run() {
         // Mỗi lượt có giới hạn số đơn và thời gian để không vượt khóa ShedLock (1 phút); phần còn lại để lượt sau.
+        // Lấy ngẫu nhiên: xếp theo đơn cũ nhất thì vài đơn cổng cứ treo hoặc từ chối đứng đầu mãi, đơn của rạp khác không tới lượt.
         long deadline = System.nanoTime() + budget.toNanos();
         var cutoff = Sql.ts(clock.instant().minus(GRACE));
         var overdue = jobs.jdbc().sql("""
                         select o.id, o.tenant_id, o.amount,
                                (select p.provider_payment_id from payment p where p.order_id = o.id order by p.created_at desc limit 1) as pid
                         from orders o where o.status = 'PENDING_PAYMENT' and o.payment_expires_at < ?
-                        order by o.payment_expires_at limit ?""")
+                        order by random() limit ?""")
                 .params(cutoff, batchSize)
                 .query((rs, i) -> new Target(rs.getObject("id", UUID.class), rs.getObject("tenant_id", UUID.class), rs.getString("pid"),
                         rs.getLong("amount")))
@@ -76,7 +77,7 @@ public class PaymentReconcileJob {
         }
         var unrefunded = jobs.jdbc().sql("""
                         select id, tenant_id from orders where status in ('PAID_NO_SEAT', 'REFUND_PENDING')
-                        order by updated_at limit ?""")
+                        order by random() limit ?""")
                 .param(batchSize)
                 .query((rs, i) -> new Target(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), null, 0)).list();
         for (Target t : unrefunded) {

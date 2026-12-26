@@ -112,6 +112,27 @@ class PaymentReconcileJobTest extends BookingTestBase {
         assertThat(before - OwnerSql.count(overdue, cutoff)).isEqualTo(2);
     }
 
+    /** Đơn cổng cứ từ chối đứng đầu hàng mãi thì khách của rạp khác không bao giờ được hoàn. */
+    @Test
+    void orderGatewayKeepsRejectingDoesNotBlockOtherTenants() {
+        gateway.alwaysRejectRefund(o.text("paymentId"));
+        String owed = "update orders set status = 'PAID_NO_SEAT', updated_at = ? where id = ?";
+        OwnerSql.update(owed, com.cinema.common.db.Sql.ts(clock.instant().minus(2, ChronoUnit.HOURS)), UUID.fromString(o.text("id")));
+        TenantRef other = tenant();
+        Opened show = openShowtime(other, 3);
+        UUID waiting = UUID.fromString(createOrder(other, holdOnline(other, show, show.seat(1))).text("id"));
+        OwnerSql.update(owed, com.cinema.common.db.Sql.ts(clock.instant().minus(1, ChronoUnit.HOURS)), waiting);
+        var oneAtATime = new PaymentReconcileJob(jobsDb, finalizer, gateway, webhooks, tenants, clock, 1, java.time.Duration.ofSeconds(30));
+        String status = "select status from orders where id = ?";
+        for (int i = 0; i < 60 && !"REFUNDED".equals(OwnerSql.string(status, waiting)); i++) {
+            oneAtATime.run();
+        }
+        assertThat(OwnerSql.string(status, waiting)).isEqualTo("REFUNDED");
+        assertThat(orderStatus()).isEqualTo("PAID_NO_SEAT");
+        // Không để lại đơn nợ tiền cho lớp test khác.
+        OwnerSql.update("update orders set status = 'REFUNDED' where id = ?", UUID.fromString(o.text("id")));
+    }
+
     @Test
     void lateSuccessSoldSeatCarriesOrderHold() {
         clock.advance(18, ChronoUnit.MINUTES);

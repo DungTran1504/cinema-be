@@ -26,6 +26,7 @@ public class FakePaymentGateway implements PaymentGateway {
     private final List<String> cancels = new CopyOnWriteArrayList<>();
     private volatile boolean loseRefundResponseOnce;
     private volatile boolean down;
+    private volatile String rejected;
     private volatile Runnable duringRefund;
     private final List<String> refundCalls = new CopyOnWriteArrayList<>();
     private volatile java.util.concurrent.CountDownLatch createEntered;
@@ -43,6 +44,7 @@ public class FakePaymentGateway implements PaymentGateway {
         cancels.clear();
         loseRefundResponseOnce = false;
         down = false;
+        rejected = null;
         duringRefund = null;
         refundCalls.clear();
         createEntered = null;
@@ -63,6 +65,11 @@ public class FakePaymentGateway implements PaymentGateway {
     /** Cổng chết hẳn: hoàn tiền và hỏi trạng thái đều lỗi. */
     public void down(boolean down) {
         this.down = down;
+    }
+
+    /** Cổng từ chối hoàn riêng giao dịch này, lần nào cũng vậy. */
+    public void alwaysRejectRefund(String paymentId) {
+        rejected = paymentId;
     }
 
     /** Chạy {@code action} một lần, đúng lúc cổng đang xử lý lệnh hoàn kế tiếp. */
@@ -166,7 +173,7 @@ public class FakePaymentGateway implements PaymentGateway {
             duringRefund = null;
             action.run();
         }
-        if (down) {
+        if (down || paymentId.equals(rejected)) {
             throw unavailable();
         }
         if (failRefundOnce) {

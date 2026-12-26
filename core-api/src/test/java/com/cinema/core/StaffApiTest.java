@@ -219,9 +219,19 @@ class StaffApiTest extends CoreTestBase {
             assertThat(field(r, "password")).isNotBlank();
         }
         String email = unique("nv") + "@x.vn";
-        assertThat(http.post(STAFF, Map.of("email", email, "name", "A", "password", bytes72, "roles", List.of("CASHIER")),
+        assertThat(http.post(STAFF, Map.of("email", email, "name", "A", "password", bytes72, "roles", List.of("CASHIER"), "cinemaIds", List.of()),
                 TestHttp.bearer(tenant.ownerToken())).status()).isEqualTo(201);
         assertThat(signIn(email, bytes72).status()).isEqualTo(200);
+    }
+
+    /** Danh sách trống là mọi cụm, nên quên gửi thì không được hiểu thành mọi cụm. */
+    @Test
+    void createWithoutCinemasIsRejected() {
+        String email = unique("nv") + "@mayxanh.vn";
+        var missing = http.post(STAFF, Map.of("email", email, "name", "Lâm Hà", "roles", List.of("CASHIER")), TestHttp.bearer(tenant.ownerToken()));
+        assertThat(missing.status()).isEqualTo(400);
+        assertThat(field(missing, "cinemaIds")).isEqualTo("bắt buộc");
+        assertThat(createStaff(email, List.of("CASHIER"), List.of()).body().path("cinemaIds").size()).isZero();
     }
 
     /** Quên mật khẩu, gõ sai tới lúc bị chặn rồi mới nhờ chủ rạp: mật khẩu mới phải dùng được ngay. */

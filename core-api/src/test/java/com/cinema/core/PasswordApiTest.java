@@ -154,6 +154,10 @@ class PasswordApiTest extends CoreTestBase {
         assertThat(expired.code()).isEqualTo("TEMP_PASSWORD_EXPIRED");
         assertThat(expired.text("message")).isEqualTo("Mật khẩu tạm đã hết hạn. Bạn nhờ chủ rạp cấp lại nhé.");
         assertThat(login(email, "sai-mat-khau").code()).isEqualTo("INVALID_CREDENTIALS");
+        // Gõ đúng mà hết hạn thì không tính là lần sai: gõ mấy lần cũng vẫn thấy câu này, không bị chặn.
+        for (int i = 0; i < 6; i++) {
+            assertThat(login(email, PASSWORD).code()).isEqualTo("TEMP_PASSWORD_EXPIRED");
+        }
     }
 
     @Test

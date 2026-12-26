@@ -231,6 +231,37 @@ class RefundApiTest extends BookingTestBase {
         assertThat(scan.text("usedAt")).isNotBlank();
     }
 
+    /** Giữ vé giữa của đơn 3 vé: hai bên khóa ngược thứ tự thì mỗi bên nắm một đầu và khóa chéo nhau, cửa nhận lỗi 500. */
+    @Test
+    void scanAndRefundLockTicketsInSameOrder() throws Exception {
+        var o = paidOnlineOrder(t, st, st.seat(1), st.seat(2), st.seat(3));
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor();
+             var c = DriverManager.getConnection(CinemaContainers.jdbcUrl(), "cinema_owner", "owner")) {
+            c.setAutoCommit(false);
+            try (var ps = c.prepareStatement("""
+                    select id from booking.ticket
+                    where id = (select id from booking.ticket where order_id = ? order by id offset 1 limit 1) for update""")) {
+                ps.setObject(1, id(o));
+                ps.execute();
+            }
+            var scan = pool.submit(() -> checkin(t, o.text("qr"), null));
+            awaitBlocked(1);
+            var refund = pool.submit(() -> refund(owner, o));
+            awaitBlocked(2);
+            c.commit();
+            assertThat(scan.get(15, TimeUnit.SECONDS).text("result")).isEqualTo("VALID");
+            assertRejected(refund.get(15, TimeUnit.SECONDS), 409, "TICKET_USED");
+        }
+    }
+
+    private static void awaitBlocked(int expected) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (OwnerSql.count("select count(*) from pg_locks where not granted") < expected) {
+            assertThat(System.nanoTime()).isLessThan(deadline);
+            Thread.sleep(10);
+        }
+    }
+
     @Test
     void refundWaitingBehindScanIsRejected() throws Exception {
         var o = paidOnlineOrder(t, st, st.seat(1), st.seat(2));
@@ -246,6 +277,8 @@ class RefundApiTest extends BookingTestBase {
         var before = paidOnlineOrder(t, st, st.seat(1));
         var atStart = paidOnlineOrder(t, st, st.seat(2));
         var after = sellAtCounter(st.seat(3));
+        var used = sellAtCounter(st.seat(4));
+        OwnerSql.update("update ticket set status = 'USED', used_at = now() where order_id = ?", id(used));
         clock.setInstant(startsAt.minusMillis(1));
         assertThat(refund(manager, before).status()).isEqualTo(200);
         clock.setInstant(startsAt);
@@ -258,6 +291,8 @@ class RefundApiTest extends BookingTestBase {
         assertThat(refund(owner, atStart).status()).isEqualTo(200);
         clock.setInstant(startsAt.plusSeconds(3 * 3600));
         assertRejected(refund(manager, after), 409, "SHOWTIME_STARTED");
+        // Vừa quá giờ vừa có vé đã soát: báo vé đã soát, vì nhờ chủ rạp cũng không hủy được.
+        assertRejected(refund(manager, used), 409, "TICKET_USED");
         // Kiêm hai vai trò thì tính là chủ rạp.
         String both = TestJwt.issue(UUID.randomUUID(), t.id(), List.of("CINEMA_MANAGER", "TENANT_OWNER"), List.of());
         assertThat(refund(both, after).status()).isEqualTo(200);

@@ -293,7 +293,7 @@ Mã QR chứa `ticketId` + chữ ký HMAC. Quét ⇒ `UPDATE ticket SET status='
   - Nghiệp vụ đặt vé: lượt giữ/giây, lượt giữ bị từ chối/giây, giữ → thanh toán → thành công, webhook trùng, đơn `PAID_NO_SEAT`, ghế được job nhả.
   - PostgreSQL: độ trễ sao chép, lần đổi bản chính, kết nối. Redis: đổi master, kết nối.
   - Realtime: số kết nối, độ trễ từ commit đến lúc gateway gửi tin.
-- **Đo bất biến (§8.6)** bằng một job định kỳ xuất metric: `double_sold_seats` (phải luôn = 0), `paid_orders_missing_tickets`, `stuck_pending_orders`.
+- **Đo bất biến (§8.6)** bằng một job định kỳ xuất metric: `double_sold_seats` (phải luôn = 0), `paid_orders_missing_tickets`, `stuck_pending_orders`, `stuck_refunds` (từ bước 6c: vé đã hủy hoặc không giữ được ghế mà quá 10 phút chưa hoàn tiền).
 - Truy vết phân tán (OpenTelemetry/Tempo): để sau vì RAM.
 
 ## 15. Chuẩn bị cho app mobile

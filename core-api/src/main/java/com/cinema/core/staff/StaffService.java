@@ -67,13 +67,12 @@ public class StaffService {
     // Không @Transactional: bcrypt chậm, phải nằm ngoài giao dịch (reissuePassword cũng vậy).
     public IssuedStaff create(CreateStaffRequest r) {
         Access.requireAny(Role.TENANT_OWNER);
-        List<UUID> cinemas = r.cinemaIds() == null ? List.of() : r.cinemaIds();
-        tx.executeWithoutResult(s -> checkNew(r, cinemas));
+        tx.executeWithoutResult(s -> checkNew(r));
         String tempPassword = r.password() == null ? newTempPassword() : null;
         String hash = passwords.encode(tempPassword == null ? r.password() : tempPassword);
         return tx.execute(s -> {
             UUID id = UUID.randomUUID();
-            if (!users.insertStaff(id, TenantContext.require(), r.email(), r.name(), hash, r.roles(), cinemas,
+            if (!users.insertStaff(id, TenantContext.require(), r.email(), r.name(), hash, r.roles(), r.cinemaIds(),
                     tempPassword == null ? null : tempPasswordExpiry())) {
                 throw invalid(Map.of("email", EMAIL_TAKEN));
             }
@@ -144,7 +143,7 @@ public class StaffService {
                 .query((rs, i) -> view(UserAccountsRow.of(rs))).optional().orElseThrow(Access::notFound);
     }
 
-    private void checkNew(CreateStaffRequest r, List<UUID> cinemas) {
+    private void checkNew(CreateStaffRequest r) {
         Map<String, Object> fields = new LinkedHashMap<>();
         if (r.email() == null || !r.email().contains("@")) {
             fields.put("email", "không hợp lệ");
@@ -155,7 +154,11 @@ public class StaffService {
         if (r.password() != null) {
             PasswordRules.problem(r.password()).ifPresent(reason -> fields.put("password", reason));
         }
-        checkRolesAndCinemas(r.roles(), cinemas, fields);
+        checkRolesAndCinemas(r.roles(), r.cinemaIds() == null ? List.of() : r.cinemaIds(), fields);
+        if (r.cinemaIds() == null) {
+            // Danh sách trống là mọi cụm, nên quên gửi thì không được hiểu thành trống.
+            fields.put("cinemaIds", "bắt buộc");
+        }
         failIf(fields);
     }
 
