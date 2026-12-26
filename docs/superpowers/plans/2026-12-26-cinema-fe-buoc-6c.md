@@ -286,18 +286,24 @@ Quyết định kỹ thuật tự chọn:
 
 ### Task 8: cinema-admin — phim chỉ chủ rạp cho ngừng chiếu; Lịch chiếu đánh dấu suất chỉ bán ở quầy
 
-**Files:** Modify `projects/cinema-admin/src/app/pages/movies/movie-form.page.{ts,html}`, `pages/schedule/{schedule.model.ts,schedule.page.ts,schedule.page.html,showtime-drawer.ts,showtime-drawer.html}`, `projects/ui/src/lib/schedule/schedule-timeline.ts` + spec từng file
+**Files:** Modify `projects/cinema-admin/src/app/pages/movies/movie-form.page.{ts,html}`, `pages/schedule/{schedule.model.ts,schedule.page.ts,schedule.page.html,showtime-drawer.ts,showtime-drawer.html,showtime-form.ts}`, `projects/ui/src/lib/schedule/schedule-timeline.ts` + spec từng file
 
 **Interfaces:**
 - `MovieFormPage`: không phải chủ rạp ⇒ phim chưa ngừng chiếu thì bỏ lựa chọn `Ngừng chiếu`; phim đang ngừng chiếu thì khóa ô `Trạng thái`; cả hai có dòng nhắc `Chỉ chủ rạp được cho phim ngừng chiếu hoặc chiếu lại.` 403 `OWNER_ONLY` (chủ rạp vừa đổi trạng thái ở nơi khác) ⇒ tải lại phim, báo câu đó, giữ phần đã nhập.
 - `TimelineShow.counterOnly?: boolean` ⇒ icon `store` trước tên phim, nhãn đọc `Đang bán, chỉ bán ở quầy`. `toTimeline` đặt cờ khi suất `ON_SALE` và phim `STOPPED`.
 - Chú thích trên lịch thêm `Chỉ bán ở quầy` (icon `store`), chỉ hiện khi ngày đang xem có suất như vậy. Ngăn kéo suất: dòng `Bán vé` `Chỉ ở quầy, vì phim đã ngừng chiếu`.
+- `SchedulePage` **hỏi lại danh sách phim ở mỗi lượt tải lịch** (60 giây, và sau mỗi lần lưu, mở bán, hủy, chép). Hiện phim nằm chung bản nhớ `catalogs` với phòng, chỉ tải lại khi ẩn rồi hiện tab, nên dấu trên sẽ không đổi. Bản nhớ theo cụm chỉ còn giữ phòng, vì phòng kèm sơ đồ nặng; gặp suất ở phòng lạ thì chỉ hỏi lại phòng.
+  - Đã có danh sách phim mà lượt hỏi lại phim lỗi ⇒ dùng danh sách đang có, lịch vẫn cập nhật. Lần đầu lỗi ⇒ cả lượt lỗi như hiện nay.
+  - `openNotices`, `savedNotice` dùng danh sách phim **sau** lượt tải lại; tải lỗi hoặc đã sang ngày khác ⇒ bản trước khi gửi. Sửa luôn lỗi nhỏ đã ghi ở cinema-fe#13.
+- `ShowtimeFormComponent.choices` giữ phim **đang được chọn** dù vừa ngừng chiếu, nhãn thêm ` · đã ngừng chiếu`. Không có dòng này thì phim biến mất khỏi hộp đang điền và nút lưu khóa mà không báo gì.
 
 - [ ] **Step 1: Test đỏ.** Form: quản lý không thấy `Ngừng chiếu`; quản lý mở phim đang ngừng chiếu, sửa tên ⇒ thân gửi vẫn `STOPPED`; chủ rạp như cũ; 403 `OWNER_ONLY` giữ bản nhập. Lịch: suất đang bán của phim ngừng chiếu có dấu và nhãn; suất nháp, suất đã đóng, phim đang chiếu không có; ngày không có thì không có chú thích.
+  - `schedule.page.spec.ts`: `'phim bị ngừng chiếu giữa hai lượt tải: lượt sau suất có dấu chỉ bán ở quầy, chiếu lại thì hết dấu'`; `'hỏi lại phim bị lỗi: giữ danh sách cũ, suất vẫn cập nhật'`; `'phim vừa ngừng chiếu ở nơi khác rồi mở bán: thông báo ghi chỉ bán ở quầy'` (cả mở bán hàng loạt lẫn lưu và mở bán ngay). `showtime-form.spec.ts`: `'phim đang chọn vừa ngừng chiếu thì vẫn còn trong danh sách, vẫn lưu được'`.
+  - Test cũ phải đổi ở `schedule.page.spec.ts`: `'hỏi cả hôm trước, hôm sau; phòng và phim không hỏi theo nhịp 60 giây'` ⇒ nhịp sau có thêm `/movies`, chỉ phòng là không hỏi, đổi cả tên; `'suất ở phòng vừa thêm: hỏi lại phòng rồi mới vẽ'` ⇒ lần hỏi thêm chỉ còn `/rooms`; `'có suất của phim đã ngừng chiếu: báo suất đó chỉ bán ở quầy'` ⇒ lượt tải sau khi mở bán cũng trả phim đã ngừng chiếu. Ngoài ba test này, test cũ đỏ là lỗi.
 - [ ] **Step 2:** `npx ng test cinema-admin --watch=false; npx ng test ui --watch=false` ⇒ FAIL.
 - [ ] **Step 3:** Viết theo Interfaces.
 - [ ] **Step 4:** Lệnh Step 2 ⇒ PASS.
-- [ ] **Step 5: Trình duyệt** 1440×900: tài khoản quản lý và chủ rạp cùng một phim; ngừng chiếu ở cửa sổ này, lịch ở cửa sổ kia đổi dấu sau lần tải kế tiếp.
+- [ ] **Step 5: Trình duyệt** 1440×900: tài khoản quản lý và chủ rạp cùng một phim; ngừng chiếu ở cửa sổ này, lịch ở cửa sổ kia vẫn mở, không ẩn tab, đổi dấu trong 60 giây.
 - [ ] **Step 6:** `check-fe.sh`. Commit `cinema-admin: chỉ chủ rạp cho phim ngừng chiếu; Lịch chiếu đánh dấu suất chỉ bán ở quầy`.
 
 ### Task 9: cinema-admin — đổi mật khẩu, bắt đổi mật khẩu tạm
