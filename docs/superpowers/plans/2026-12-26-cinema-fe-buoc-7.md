@@ -55,7 +55,7 @@
 
 ## Cần bạn chốt
 
-Các task viết theo đề xuất. Đồng ý hết thì trả lời "duyệt, theo đề xuất".
+**Đã chốt 26/12, cả bốn câu theo đề xuất** (người dùng: "duyệt kế hoạch bước 7, theo đề xuất, làm luôn"). Câu 4 không kèm tên, nên giữ chữ giữ chỗ và gom về một hằng số.
 
 1. **Khóa rạp dừng những gì (Task 1, 12).** Đề xuất: **không bắt đầu lượt bán mới, còn việc đang dở thì làm xong**.
    - Trang khách và quầy ngừng bán ngay; khách mới giữ ghế mà chưa tạo đơn thì không mua được nữa. Trang quản trị chỉ còn xem.
@@ -68,7 +68,7 @@ Các task viết theo đề xuất. Đồng ý hết thì trả lời "duyệt, 
 3. **Chủ rạp quên mật khẩu, hoặc rạp đổi chủ (Task 5, 11).** Đề xuất **chỉ làm cấp lại mật khẩu tạm** ở Chi tiết rạp; thêm chủ rạp thứ hai và khóa chủ cũ để sau, khi có rạp thật cần. Đây là phần ở câu 4 của 6c ("rạp cần thêm chủ thì chủ nền tảng tạo") mà nay chưa có chỗ bấm. Không đồng ý ⇒ thêm khoảng 1 task.
 4. **Tên nền tảng.** Chưa có tên nên các màn đang ghi `«Tên nền tảng»`. Đề xuất **giữ chữ giữ chỗ, gom về một hằng số** để có tên thì sửa một dòng. Có tên rồi thì bạn trả lời luôn tên đó.
 
-Sáu câu của cinema-fe#14 đã chốt 26/12 theo đề xuất, không thêm việc cho bước này: nút "đã hoàn bằng cách khác" (câu 1) để tới khi nối cổng thật, nhưng từ bước 7 chủ nền tảng thấy ngay có bao nhiêu đơn kẹt hoàn tiền; ô theo dõi `booking_stuck_refunds` (câu 5) ở cinema-infra#4, phim sắp chiếu (câu 6) ở cinema-fe#15. Hai PR đó nên merge trước khi cắt nhánh Task 4 và Task 7.
+Sáu câu của cinema-fe#14 đã chốt 26/12 theo đề xuất, không thêm việc cho bước này: nút "đã hoàn bằng cách khác" (câu 1) để tới khi nối cổng thật, nhưng từ bước 7 chủ nền tảng thấy ngay có bao nhiêu đơn kẹt hoàn tiền; ô theo dõi `booking_stuck_refunds` (câu 5) ở cinema-infra#4, phim sắp chiếu (câu 6) ở cinema-fe#15. Hai PR đó đã merge 26/12 (cinema-infra `f5a5023`, cinema-fe `ac5f0f6`).
 
 Quyết định kỹ thuật tự chọn:
 - **Với khách, khóa rạp đi đúng đường của "tắt bán online"** đã làm ở 4c và 6c: `GET /public/tenant` trả `onlineSalesEnabled = false`, giữ ghế và tạo đơn trả `ONLINE_SALES_PAUSED`. Không thêm trạng thái thứ hai ở trang khách.
@@ -81,7 +81,7 @@ Quyết định kỹ thuật tự chọn:
 
 ## Global Constraints
 
-- **Chưa duyệt thì chưa viết code.** Bốn câu trên phải được trả lời trước Task 1.
+- **Đã duyệt 26/12**, bốn câu trên theo đề xuất.
 - **Nhánh:** `feat/buoc-7-nen-tang` ở `cinema-be` và `cinema-fe`: `git fetch origin && git switch -c feat/buoc-7-nen-tang --no-track origin/main`. Không worktree. `cinema-be` = Task 1–6 (1 PR), `cinema-fe` = Task 7–13 (1 PR, dựng trên backend local chạy từ nhánh vá). PR FE ghi `Phụ thuộc DungTran1504/cinema-be#<số> (merge và triển khai trước)`. File chưa theo dõi trong `cinema-be` (`docs/design-handoff*`, `docs/experiments/raw/*`): để nguyên, chỉ `git add` đúng file. Phiên khác có thể đang mở nhánh ở cùng thư mục: xem `git branch --show-current` và `git status` trước khi đổi nhánh.
 - **Node 20.19.0:** đầu mỗi lệnh `export PATH="$HOME/.nvm/versions/node/v20.19.0/bin:$PATH"`, dùng `npx ng`. Java: `export JAVA_HOME=$(/usr/libexec/java_home -v 21)`.
 - **Git:** commit tiếng Việt, kết thúc `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>`. Push: `git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push -u origin <nhánh>`. PR base `main`, kết thúc `🤖 Generated with [Claude Code](https://claude.com/claude-code)`. Xem CI một lần. **Không merge** khi người dùng chưa nói "duyệt"/"merge".
