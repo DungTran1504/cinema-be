@@ -87,11 +87,13 @@ public class StaffService {
         String tempPassword = newTempPassword();
         String hash = passwords.encode(tempPassword);
         return tx.execute(s -> {
-            if (!lockStaff(id).active()) {
+            var user = lockStaff(id);
+            if (!user.active()) {
                 throw new ApiException(HttpStatus.CONFLICT, "STAFF_LOCKED", "Tài khoản đang khóa. Mở khóa trước rồi cấp mật khẩu nhé.");
             }
             users.setTempPassword(id, hash, tempPasswordExpiry());
             auth.revokeAllOf(id);
+            auth.forgetFailures(user.email());
             return new IssuedStaff(get(id), tempPassword);
         });
     }

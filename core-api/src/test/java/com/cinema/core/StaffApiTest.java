@@ -224,6 +224,18 @@ class StaffApiTest extends CoreTestBase {
         assertThat(signIn(email, bytes72).status()).isEqualTo(200);
     }
 
+    /** Quên mật khẩu, gõ sai tới lúc bị chặn rồi mới nhờ chủ rạp: mật khẩu mới phải dùng được ngay. */
+    @Test
+    void reissueUnblocksStaffWhoTypedWrongTooOften() {
+        String email = unique("nv") + "@mayxanh.vn";
+        UUID id = cashier(email);
+        for (int i = 0; i < 5; i++) {
+            assertThat(signIn(email, "sai-mat-khau").status()).isEqualTo(401);
+        }
+        assertThat(signIn(email, PASSWORD).status()).isEqualTo(429);
+        assertThat(signIn(email, reissue(id).text("tempPassword")).status()).isEqualTo(200);
+    }
+
     @Test
     void reissueKillsOldPasswordAndSessions() {
         String email = unique("nv") + "@mayxanh.vn";

@@ -50,6 +50,11 @@ class LoginThrottle {
         });
     }
 
+    /** Mọi IP: mật khẩu vừa đổi thì các lần sai trước đó hết nghĩa. */
+    void forget(String email) {
+        jdbc.sql("delete from login_failure where email = ?").param(email).update();
+    }
+
     void succeeded(String email, String ip) {
         jdbc.sql("delete from login_failure where email = ? and ip = ?").params(email, ip).update();
     }

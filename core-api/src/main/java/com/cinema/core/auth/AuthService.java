@@ -167,6 +167,11 @@ public class AuthService {
                 .params(Sql.ts(clock.instant()), userId).update();
     }
 
+    /** Vừa được cấp lại mật khẩu: không để các lần gõ sai trước đó chặn lần đăng nhập đầu. */
+    public void forgetFailures(String email) {
+        throttle.forget(email);
+    }
+
     private Optional<UserAccounts.UserRow> lockOwner(String tokenHash) {
         return jdbc.sql("select user_id from refresh_token where token_hash = ?").param(tokenHash).query(UUID.class).optional()
                 .flatMap(users::lock);
