@@ -252,8 +252,10 @@ Quyết định kỹ thuật tự chọn:
 - `NoSeatComponent`: `order.paidAt` có giá trị nghĩa là vé từng hợp lệ rồi bị rạp hủy ⇒ tiêu đề `Rạp đã hủy đơn vé này`, câu `Ghế ${ghế} không còn dùng được để vào phòng chiếu.`, khung tiền `Chúng tôi đã hoàn tiền` hoặc `Chúng tôi đang hoàn tiền`, chỉ còn nút `Xem suất khác`. `paidAt` trống ⇒ y như hiện nay.
 - `CheckoutPage.view`: có đơn chờ trả (`locked`) và `salesStatus === 'CLOSED'` ⇒ `ready`; `'CANCELLED'` ⇒ vẫn `closed`. Đồng hồ theo hạn của đơn; hết hạn thì về màn đóng bán như trường hợp phim ngừng chiếu.
 - Nhả ghế: màn Chọn ghế, Thanh toán, Thanh toán thất bại hiện trạng thái đóng bán mà **không** có đơn chờ trả ⇒ `releaseHold` một lần cho lượt giữ của suất đó và xóa bản lưu; lỗi thì bỏ qua. Còn đang hỏi xem có đơn chờ không thì chưa nhả.
+- Hộp đơn chờ trả ở màn Chọn ghế đã có sẵn `Tiếp tục thanh toán` cả khi đóng bán, không phải sửa. Màn đó nhả ghế bằng `SeatSelection.release()` có sẵn; hai màn kia gọi `releaseHold` rồi `clearHoldOf`.
 
 - [ ] **Step 1: Test đỏ.** `no-seat.spec.ts`: `'đơn rạp hủy: không nói là không giữ được ghế'` (đang hoàn, đã hoàn), test cũ giữ nguyên. `order-step.spec.ts`, `lookup.model.spec.ts`: `REFUND_PENDING`. `checkout.page.spec.ts`: `'suất quá giờ bán mà đơn chờ trả thì vẫn trả tiếp'`, `'suất bị hủy thì đóng bán kể cả khi có đơn'`, `'quá giờ bán, chưa có đơn: nhả ghế một lần'`, `'bấm Thanh toán bị báo đóng bán: nhả ghế'`. `seats.page.spec.ts`: `'đóng bán lúc đang giữ ghế: nhả'`, `'đóng bán mà có đơn chờ trả: không nhả'`. `failed.page.spec.ts`: `'đóng bán: nhả lượt giữ còn hạn'`.
+  - Test cũ phải đổi theo hành vi đã chốt: `checkout.page.spec.ts` `'đóng bán vì quá giờ thì như trước: có đơn chờ trả vẫn là màn đóng bán, đồng hồ của đơn còn chạy'` ⇒ thay bằng test trả tiếp ở trên. Các test đóng bán khi đang giữ ghế mà gọi `ctrl.verify()` (vd. `'bấm Thanh toán bị SALES_CLOSED…'`) ⇒ thêm lời gọi nhả ghế. Ngoài hai nhóm đó, test cũ đỏ là lỗi.
 - [ ] **Step 2:** `npx ng test booking-web --watch=false; npx ng test ui --watch=false` ⇒ FAIL.
 - [ ] **Step 3:** Viết theo Interfaces.
 - [ ] **Step 4:** Lệnh Step 2 ⇒ PASS.
