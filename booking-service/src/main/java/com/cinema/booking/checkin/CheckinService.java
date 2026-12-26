@@ -1,5 +1,6 @@
 package com.cinema.booking.checkin;
 
+import com.cinema.booking.order.OrderCodes;
 import com.cinema.booking.ticket.TicketQr;
 import com.cinema.common.db.Sql;
 import com.cinema.common.security.CinemaPrincipal;
@@ -9,11 +10,9 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import java.util.regex.Pattern;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -21,9 +20,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class CheckinService {
-
-    /** Mã đơn luôn 8 ký tự nên số thứ tự gõ thiếu gạch vẫn hiểu được. */
-    private static final Pattern CODE = Pattern.compile("^([A-Z0-9]{8})(?:[-–—]?(\\d{1,3}))?$");
 
     private record TicketRow(UUID id, UUID orderId, UUID showtimeId, String label, String status, Instant usedAt, int guests) {
     }
@@ -110,16 +106,16 @@ public class CheckinService {
 
     /** Mã đơn ⇒ cả đơn; mã vé ⇒ vé thứ n theo cùng thứ tự với OrderViews. */
     private List<TicketRow> byCode(String code) {
-        var m = CODE.matcher(code == null ? "" : code.replaceAll("(?U)\\s", "").toUpperCase(Locale.ROOT));
-        if (!m.matches()) {
+        var typed = OrderCodes.parse(code).orElse(null);
+        if (typed == null) {
             return List.of();
         }
-        List<TicketRow> all = jdbc.sql("select id from orders where code = ?").param(m.group(1)).query(UUID.class).optional()
+        List<TicketRow> all = jdbc.sql("select id from orders where code = ?").param(typed.code()).query(UUID.class).optional()
                 .map(orderId -> tickets("t.order_id = ?", orderId)).orElse(List.of());
-        if (m.group(2) == null) {
+        if (typed.ticketNo() == null) {
             return all;
         }
-        int n = Integer.parseInt(m.group(2));
+        int n = typed.ticketNo();
         return n >= 1 && n <= all.size() ? List.of(all.get(n - 1)) : List.of();
     }
 
