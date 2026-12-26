@@ -17,14 +17,14 @@
 <body>
 <h1>Nút vặn sự cố — cổng thanh toán thử nghiệm</h1>
 <div class="warn" th:if="${chaos.active()}">Đang bật sự cố: webhook sẽ không như bình thường.</div>
-<form method="post" th:action="@{/admin/chaos}">
-  <label>Trễ webhook (ms) <input type="number" name="webhookDelayMs" min="0" th:value="${chaos.webhookDelayMs}"></label>
-  <label>Tỉ lệ thất bại (%) <input type="number" name="failureRatePct" min="0" max="100" th:value="${chaos.failureRatePct}"></label>
-  <label>Gửi trùng thêm (lần) <input type="number" name="duplicateCount" min="0" max="10" th:value="${chaos.duplicateCount}"></label>
-  <label>Mất webhook <input type="checkbox" name="dropWebhook" value="true" th:checked="${chaos.dropWebhook}"></label>
-  <label>Gửi sai thứ tự <input type="checkbox" name="outOfOrder" value="true" th:checked="${chaos.outOfOrder}"></label>
-  <label>Sai chữ ký <input type="checkbox" name="badSignature" value="true" th:checked="${chaos.badSignature}"></label>
-  <button type="submit">Áp dụng</button>
+<!--/* Chỉ xem: sửa bằng PATCH /admin/api/chaos hoặc experiments/lib/chaos.sh, cho tới khi có trang theo thiết kế. */-->
+<form>
+  <label>Trễ webhook (ms) <input disabled type="number" name="webhookDelayMs" min="0" th:value="${chaos.webhookDelayMs}"></label>
+  <label>Tỉ lệ thất bại (%) <input disabled type="number" name="failureRatePct" min="0" max="100" th:value="${chaos.failureRatePct}"></label>
+  <label>Gửi trùng thêm (lần) <input disabled type="number" name="duplicateCount" min="0" max="10" th:value="${chaos.duplicateCount}"></label>
+  <label>Mất webhook <input disabled type="checkbox" name="dropWebhook" value="true" th:checked="${chaos.dropWebhook}"></label>
+  <label>Gửi sai thứ tự <input disabled type="checkbox" name="outOfOrder" value="true" th:checked="${chaos.outOfOrder}"></label>
+  <label>Sai chữ ký <input disabled type="checkbox" name="badSignature" value="true" th:checked="${chaos.badSignature}"></label>
 </form>
 <div class="wrap">
 <table>

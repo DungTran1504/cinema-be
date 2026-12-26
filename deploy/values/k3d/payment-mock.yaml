@@ -5,3 +5,5 @@ config:
   paymock:
     public-base-url: http://pay.cinema.localhost:8088
     simulate-enabled: true
+    # CHẾ ĐỘ THÍ NGHIỆM: trang và API nút vặn sự cố ở /admin (spec §10, E7). TẮT KHI BÁN.
+    chaos-enabled: true
