@@ -8,6 +8,7 @@ import com.cinema.core.support.RecordingBookingSync.OnlineSales;
 import com.cinema.testsupport.TestHttp;
 import com.cinema.testsupport.TestResponse;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -242,5 +243,26 @@ class StoppedMovieSalesTest extends CoreTestBase {
         assertThat(adminStatus(show)).isEqualTo("ON_SALE");
         saved("NOW_SHOWING");
         assertThat(publicStatus(show)).isEqualTo("ON_SALE");
+    }
+
+    @Test
+    void publicListHidesShowtimesOfStoppedMovie() {
+        UUID other = createMovie(tenant.ownerToken(), "Phim B", 90);
+        UUID stopped = opened("14:00");
+        UUID showing = createShowtime(tenant.ownerToken(), room, other, DAY + "T18:00:00+07:00");
+        openOk(showing);
+        assertThat(publicList()).containsExactly(stopped.toString(), showing.toString());
+        saved("STOPPED");
+        assertThat(publicList()).containsExactly(showing.toString());
+        assertThat(adminStatus(stopped)).isEqualTo("ON_SALE");
+        saved("NOW_SHOWING");
+        assertThat(publicList()).containsExactly(stopped.toString(), showing.toString());
+    }
+
+    private List<String> publicList() {
+        var ids = new ArrayList<String>();
+        http.get("/api/v1/core/public/showtimes?cinemaId=" + cinema + "&date=" + DAY, Map.of("X-Tenant", tenant.slug()))
+                .body().forEach(n -> ids.add(n.path("id").asString()));
+        return ids;
     }
 }

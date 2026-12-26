@@ -73,7 +73,7 @@ public class ShowtimeService {
         return byDay(cinemaId, date, false);
     }
 
-    /** Suất đang/đã bán của một ngày nghiệp vụ, cho trang khách. */
+    /** Suất đang/đã bán của một ngày nghiệp vụ, cho trang khách; bỏ suất của phim ngừng chiếu (chỉ bán ở quầy). */
     @Transactional(readOnly = true)
     public List<ShowtimeView> listPublic(UUID cinemaId, LocalDate date, UUID movieId) {
         TenantContext.require();
@@ -271,7 +271,7 @@ public class ShowtimeService {
     private List<ShowtimeView> byDay(UUID cinemaId, LocalDate date, boolean publicOnly) {
         Instant from = CinemaTime.startOfDay(date);
         Instant to = CinemaTime.startOfDay(date.plusDays(1));
-        String filter = publicOnly ? " and s.status = 'ON_SALE'" : "";
+        String filter = publicOnly ? " and s.status = 'ON_SALE' and m.status <> 'STOPPED'" : "";
         return jdbc.sql(SELECT + " where s.cinema_id = ? and s.starts_at >= ? and s.starts_at < ?" + filter + " order by s.starts_at")
                 .params(cinemaId, Sql.ts(from), Sql.ts(to)).query(this::map).list();
     }
