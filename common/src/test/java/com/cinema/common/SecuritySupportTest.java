@@ -38,6 +38,13 @@ class SecuritySupportTest {
     }
 
     @Test
+    void principalNameIsOptional() {
+        assertThat(CinemaPrincipal.from(jwt(List.of("CASHIER"), List.of())).name()).isNull();
+        var named = Jwt.withTokenValue("t").header("alg", "none").subject(user.toString()).claim("name", "Lâm Hà").build();
+        assertThat(CinemaPrincipal.from(named).name()).isEqualTo("Lâm Hà");
+    }
+
+    @Test
     void emptyCinemaScopeMeansAll() {
         assertThat(CinemaPrincipal.from(jwt(List.of("TENANT_OWNER"), List.of())).canAccessCinema(UUID.randomUUID())).isTrue();
     }

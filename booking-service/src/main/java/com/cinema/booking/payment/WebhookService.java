@@ -72,11 +72,12 @@ public class WebhookService {
         }
     }
 
-    /** Hoàn tiền đơn PAID_NO_SEAT; lỗi thì giữ nguyên để job đối soát thử lại. Cần TenantContext. */
+    /** Hoàn tiền đơn PAID_NO_SEAT, REFUND_PENDING; lỗi thì giữ nguyên để job đối soát thử lại. Cần TenantContext, gọi ngoài giao dịch. */
     public boolean refund(TenantRef tenant, UUID orderId) {
         String paymentId = tx.execute(s -> jdbc.sql("select provider_payment_id from payment where order_id = ? order by created_at desc limit 1")
                 .param(orderId).query(String.class).optional().orElse(null));
         if (paymentId == null) {
+            log.warn("Đơn {} không có mã giao dịch ở cổng, không tự hoàn tiền được", orderId);
             return false;
         }
         try {

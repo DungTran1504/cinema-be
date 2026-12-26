@@ -4,14 +4,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.cinema.core.support.CoreTestBase;
 import com.cinema.core.support.Layouts;
+import com.cinema.core.support.RecordingBookingSync;
 import com.cinema.testsupport.TestHttp;
+import com.cinema.testsupport.TestJwt;
 import com.cinema.testsupport.TestResponse;
 import java.time.OffsetDateTime;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
 
 class MovieApiTest extends CoreTestBase {
 
@@ -94,6 +98,97 @@ class MovieApiTest extends CoreTestBase {
         assertThat(r.status()).isEqualTo(200);
         assertThat(r.text("title")).isEqualTo("Phim C");
         assertThat(r.body().path("version").asInt(-1)).isEqualTo(2);
+    }
+
+    private TestResponse saveAs(String token, UUID id, String title, String status, Integer version) {
+        Map<String, Object> body = new HashMap<>(Map.of("title", title, "durationMinutes", 90, "ageRating", "T13"));
+        if (status != null) {
+            body.put("status", status);
+        }
+        if (version != null) {
+            body.put("version", version);
+        }
+        return http.put("/api/v1/core/admin/movies/" + id, body, TestHttp.bearer(token));
+    }
+
+    private String manager() {
+        return jwt(tenant, "CINEMA_MANAGER");
+    }
+
+    private JsonNode onlyMovie() {
+        return http.get("/api/v1/core/admin/movies", TestHttp.bearer(tenant.ownerToken())).body().get(0);
+    }
+
+    /** Phim có một suất đang bán, để lần đổi trạng thái nào lọt cũng gọi sang booking. */
+    private UUID movieOnSale() {
+        UUID room = createRoom(tenant.ownerToken(), pricedCinema("Cụm 1"), Layouts.twoBySix());
+        UUID movie = createMovie(tenant.ownerToken(), "Phim A", 90);
+        openAll(createShowtime(tenant.ownerToken(), room, movie, "2030-12-12T19:30:00+07:00"));
+        return movie;
+    }
+
+    private void assertOwnerOnly(UUID movie, String status) {
+        var before = onlyMovie();
+        bookingSync.onlineSales().clear();
+        var r = saveAs(manager(), movie, "Tên mới", status, before.path("version").asInt());
+        assertThat(r.status()).isEqualTo(403);
+        assertThat(r.code()).isEqualTo("OWNER_ONLY");
+        assertThat(r.text("message")).isEqualTo("Chỉ chủ rạp được cho phim ngừng chiếu hoặc chiếu lại");
+        assertThat(onlyMovie()).isEqualTo(before);
+        assertThat(bookingSync.onlineSales()).isEmpty();
+    }
+
+    @Test
+    void managerCannotStopOrResumeMovie() {
+        UUID movie = movieOnSale();
+        assertOwnerOnly(movie, "STOPPED");
+        assertThat(saveAs(tenant.ownerToken(), movie, "Phim A", "STOPPED", null).status()).isEqualTo(200);
+        assertOwnerOnly(movie, "NOW_SHOWING");
+        assertOwnerOnly(movie, "COMING_SOON");
+    }
+
+    /** Thiếu trạng thái là COMING_SOON, tức là chiếu lại. */
+    @Test
+    void managerSavingWithoutStatusCannotResumeMovie() {
+        UUID movie = movieOnSale();
+        assertThat(saveAs(tenant.ownerToken(), movie, "Phim A", "STOPPED", null).status()).isEqualTo(200);
+        assertOwnerOnly(movie, null);
+    }
+
+    @Test
+    void managerCanEditStoppedMovieTitle() {
+        UUID movie = movieOnSale();
+        saveAs(tenant.ownerToken(), movie, "Phim A", "STOPPED", null);
+        bookingSync.onlineSales().clear();
+        var r = saveAs(manager(), movie, "Phim A (bản mới)", "STOPPED", 1);
+        assertThat(r.status()).isEqualTo(200);
+        assertThat(r.text("title")).isEqualTo("Phim A (bản mới)");
+        assertThat(r.text("status")).isEqualTo("STOPPED");
+        assertThat(bookingSync.onlineSales()).extracting(RecordingBookingSync.OnlineSales::enabled).containsExactly(false);
+    }
+
+    @Test
+    void managerCanMoveMovieBetweenComingAndShowing() {
+        UUID movie = movieOnSale();
+        assertThat(saveAs(manager(), movie, "Phim A", "COMING_SOON", null).status()).isEqualTo(200);
+        assertThat(saveAs(manager(), movie, "Phim A", "NOW_SHOWING", null).text("status")).isEqualTo("NOW_SHOWING");
+    }
+
+    @Test
+    void ownerWhoIsAlsoManagerCanStopMovie() {
+        UUID movie = movieOnSale();
+        String both = TestJwt.issue(UUID.randomUUID(), tenant.id(), List.of("CINEMA_MANAGER", "TENANT_OWNER"), List.of());
+        assertThat(saveAs(both, movie, "Phim A", "STOPPED", null).status()).isEqualTo(200);
+    }
+
+    /** Bản đang sửa đã cũ thì báo người khác vừa sửa, để tải lại rồi mới biết phim đã ngừng chiếu. */
+    @Test
+    void managerWithStaleVersionGetsMovieChanged() {
+        UUID movie = movieOnSale();
+        assertThat(saveAs(tenant.ownerToken(), movie, "Phim A", "STOPPED", 0).status()).isEqualTo(200);
+        var r = saveAs(manager(), movie, "Tên mới", "NOW_SHOWING", 0);
+        assertThat(r.status()).isEqualTo(409);
+        assertThat(r.code()).isEqualTo("MOVIE_CHANGED");
     }
 
     private UUID pricedCinema(String name) {
