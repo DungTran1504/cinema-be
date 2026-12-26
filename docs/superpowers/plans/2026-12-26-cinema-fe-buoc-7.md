@@ -68,7 +68,7 @@ Các task viết theo đề xuất. Đồng ý hết thì trả lời "duyệt, 
 3. **Chủ rạp quên mật khẩu, hoặc rạp đổi chủ (Task 5, 11).** Đề xuất **chỉ làm cấp lại mật khẩu tạm** ở Chi tiết rạp; thêm chủ rạp thứ hai và khóa chủ cũ để sau, khi có rạp thật cần. Đây là phần ở câu 4 của 6c ("rạp cần thêm chủ thì chủ nền tảng tạo") mà nay chưa có chỗ bấm. Không đồng ý ⇒ thêm khoảng 1 task.
 4. **Tên nền tảng.** Chưa có tên nên các màn đang ghi `«Tên nền tảng»`. Đề xuất **giữ chữ giữ chỗ, gom về một hằng số** để có tên thì sửa một dòng. Có tên rồi thì bạn trả lời luôn tên đó.
 
-Còn treo từ cinema-fe#14, không thuộc bước này: câu 1 (nút "đã hoàn bằng cách khác") vẫn để tới khi nối cổng thật, nhưng từ bước 7 chủ nền tảng thấy ngay có bao nhiêu đơn kẹt hoàn tiền; câu 5 (ô theo dõi) và câu 6 (phim sắp chiếu) đang nằm ở nhánh riêng của `cinema-infra`, `cinema-fe`.
+Sáu câu của cinema-fe#14 đã chốt 26/12 theo đề xuất, không thêm việc cho bước này: nút "đã hoàn bằng cách khác" (câu 1) để tới khi nối cổng thật, nhưng từ bước 7 chủ nền tảng thấy ngay có bao nhiêu đơn kẹt hoàn tiền; ô theo dõi `booking_stuck_refunds` (câu 5) ở cinema-infra#4, phim sắp chiếu (câu 6) ở cinema-fe#15. Hai PR đó nên merge trước khi cắt nhánh Task 4 và Task 7.
 
 Quyết định kỹ thuật tự chọn:
 - **Với khách, khóa rạp đi đúng đường của "tắt bán online"** đã làm ở 4c và 6c: `GET /public/tenant` trả `onlineSalesEnabled = false`, giữ ghế và tạo đơn trả `ONLINE_SALES_PAUSED`. Không thêm trạng thái thứ hai ở trang khách.
