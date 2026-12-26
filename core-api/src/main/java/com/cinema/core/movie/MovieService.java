@@ -1,6 +1,8 @@
 package com.cinema.core.movie;
 
 import com.cinema.common.db.Sql;
+import com.cinema.common.security.CinemaPrincipal;
+import com.cinema.common.security.Role;
 import com.cinema.common.tenant.TenantContext;
 import com.cinema.common.time.CinemaTime;
 import com.cinema.common.web.ApiException;
@@ -96,7 +98,7 @@ public class MovieService {
 
     @Transactional
     public MovieView update(UUID id, MovieRequest r) {
-        Access.requireAny(Access.MANAGERS);
+        CinemaPrincipal p = Access.requireAny(Access.MANAGERS);
         // Khóa cùng mức với câu update bên dưới, nên không chặn người đang xếp suất nháp cho phim.
         String before = jdbc.sql("select status from movie where id = ? for no key update").param(id).query(String.class).optional()
                 .orElseThrow(Access::notFound);
@@ -111,6 +113,10 @@ public class MovieService {
                 .update();
         if (updated == 0) {
             throw new ApiException(HttpStatus.CONFLICT, "MOVIE_CHANGED", "Phim này vừa được người khác sửa");
+        }
+        // Thiếu trạng thái là COMING_SOON, nên với phim đang ngừng chiếu cũng tính là chiếu lại.
+        if (sellsOnline(before) != sellsOnline(status(r)) && !p.has(Role.TENANT_OWNER)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "OWNER_ONLY", "Chỉ chủ rạp được cho phim ngừng chiếu hoặc chiếu lại");
         }
         syncOnlineSales(id, before, status(r));
         return find(id).orElseThrow();
