@@ -243,10 +243,12 @@ public class ShowtimeService {
         String cinemaName = cinemas.cinema(v.cinemaId()).name();
         var room = cinemas.room(v.roomId());
         var layout = room.layout();
+        // Phim đang được chuyển sang ngừng chiếu thì chờ, để không mở lọt một suất còn bán online.
+        jdbc.sql("select id from movie where id = ? for share").param(v.movieId()).query(UUID.class).single();
         MovieView movie = movies.find(v.movieId()).orElseThrow(Access::notFound);
-        bookingSync.openInventory(id, new InventoryPayload(tenant, v.cinemaId(), cinemaName, room.name(), v.movieTitle(),
+        bookingSync.openInventory(id, new InventoryPayload(tenant, v.cinemaId(), cinemaName, room.name(), movie.title(),
                 v.startsAt(), v.salesCloseAt(), layout.rows(), layout.cols(), layout.rowLabels(), seats, v.format(), v.language(),
-                movie.ageRating(), movie.posterUrl()));
+                movie.ageRating(), movie.posterUrl(), MovieService.sellsOnline(movie.status())));
         jdbc.sql("update showtime set status = 'ON_SALE' where id = ?").param(id).update();
     }
 

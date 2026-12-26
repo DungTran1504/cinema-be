@@ -70,10 +70,37 @@ class PublicCatalogApiTest extends CoreTestBase {
 
     @Test
     void tenantInfoAndCinemasAndMovies() {
+        open(tenant.ownerToken(), createShowtime(tenant.ownerToken(), room1, movie, "2030-12-12T19:30:00+07:00"));
         assertThat(pub("/tenant").text("slug")).isEqualTo(tenant.slug());
         assertThat(pub("/cinemas").body().size()).isEqualTo(1);
         assertThat(pub("/movies?status=NOW_SHOWING").body().size()).isEqualTo(1);
         assertThat(pub("/movies/" + movie).text("title")).isEqualTo("Mùa Hè Ở Phố Cũ");
+    }
+
+    private List<String> publicCinemas() {
+        List<String> r = new ArrayList<>();
+        pub("/cinemas").body().forEach(n -> r.add(n.path("name").asString()));
+        return r;
+    }
+
+    @Test
+    void cinemaIsPublicOnceItHasAnOpenedShowtime() {
+        var owner = com.cinema.testsupport.TestHttp.bearer(tenant.ownerToken());
+        createCinema(tenant.ownerToken(), "Cụm sắp khai trương");
+        assertThat(publicCinemas()).isEmpty();
+        UUID show = createShowtime(tenant.ownerToken(), room1, movie, "2030-12-12T10:00:00+07:00");
+        assertThat(publicCinemas()).isEmpty();
+        open(tenant.ownerToken(), show);
+        assertThat(publicCinemas()).containsExactly("Cụm 1");
+        http.post("/api/v1/core/admin/showtimes/" + show + "/cancel", Map.of(), owner);
+        assertThat(publicCinemas()).isEmpty();
+
+        // Suất đã qua giờ vẫn tính: cụm không biến mất khi chưa mở lịch tuần sau.
+        open(tenant.ownerToken(), createShowtime(tenant.ownerToken(), room1, movie, "2030-12-12T19:30:00+07:00"));
+        clock.setInstant(java.time.Instant.parse("2030-12-20T00:00:00Z"));
+        assertThat(publicCinemas()).containsExactly("Cụm 1");
+        assertThat(http.get("/api/v1/core/admin/cinemas", owner).body()).extracting(n -> n.path("name").asString())
+                .containsExactly("Cụm 1", "Cụm sắp khai trương");
     }
 
     @Test

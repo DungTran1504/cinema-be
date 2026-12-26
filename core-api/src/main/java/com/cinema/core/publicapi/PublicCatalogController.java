@@ -6,6 +6,7 @@ import com.cinema.core.movie.MovieService;
 import com.cinema.core.movie.MovieView;
 import com.cinema.core.security.Access;
 import com.cinema.core.showtime.ShowtimeService;
+import com.cinema.core.showtime.ShowtimeStatus;
 import com.cinema.core.showtime.ShowtimeView;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -54,8 +55,12 @@ class PublicCatalogController {
     @Transactional(readOnly = true)
     public List<CinemaView> cinemas() {
         TenantContext.require();
-        return jdbc.sql("select * from cinema order by created_at").query((rs, i) -> new CinemaView(rs.getObject("id", UUID.class),
-                rs.getString("name"), rs.getString("address"), rs.getString("opening_hours"))).list();
+        // Tính cả suất đã qua giờ: cụm đang hoạt động không biến mất khi chưa kịp mở lịch tuần sau.
+        return jdbc.sql("""
+                select c.id, c.name, c.address, c.opening_hours from cinema c
+                where exists (select 1 from showtime s where s.cinema_id = c.id and s.status = 'ON_SALE') order by c.created_at""")
+                .query((rs, i) -> new CinemaView(rs.getObject("id", UUID.class), rs.getString("name"), rs.getString("address"),
+                        rs.getString("opening_hours"))).list();
     }
 
     @GetMapping("/movies")
@@ -79,7 +84,8 @@ class PublicCatalogController {
         ShowtimeView s = showtimes.getPublic(id);
         String cinemaName = jdbc.sql("select name from cinema where id = ?").param(s.cinemaId()).query(String.class).single();
         MovieView movie = movies.find(s.movieId()).orElseThrow(Access::notFound);
+        String status = MovieService.sellsOnline(movie.status()) ? s.status() : ShowtimeStatus.CLOSED.name();
         return new ShowtimeDetail(s.id(), movie, s.cinemaId(), cinemaName, s.roomName(), s.startsAt(), s.endsAt(), s.salesCloseAt(),
-                s.format(), s.language(), s.status(), s.prices());
+                s.format(), s.language(), status, s.prices());
     }
 }
