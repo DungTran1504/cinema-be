@@ -4,6 +4,7 @@ import com.cinema.common.time.CinemaTime;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
@@ -35,6 +36,12 @@ class HttpBookingSync implements BookingSync {
     @Override
     public void cancelShowtime(UUID showtimeId) {
         InternalHttp.call(() -> client.post().uri("/internal/showtimes/{id}/cancel", showtimeId).retrieve().toBodilessEntity());
+    }
+
+    @Override
+    public void setOnlineSales(UUID tenantId, List<UUID> showtimeIds, boolean enabled) {
+        InternalHttp.call(() -> client.post().uri("/internal/showtimes/online-sales")
+                .body(Map.of("tenantId", tenantId, "showtimeIds", showtimeIds, "enabled", enabled)).retrieve().toBodilessEntity());
     }
 
     @Override

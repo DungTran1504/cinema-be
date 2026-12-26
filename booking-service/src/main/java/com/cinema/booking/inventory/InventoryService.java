@@ -57,14 +57,17 @@ public class InventoryService {
                 p.format(), p.language(), p.ageRating(), p.posterUrl());
         List<InventoryPayload.InventorySeat> seats = p.seats().stream().map(s -> s.span() == 0
                 ? new InventoryPayload.InventorySeat(s.seatId(), s.label(), s.type(), s.price(), s.blocked(), s.row(), s.col(), 1) : s).toList();
-        int inserted = jdbc.sql("insert into showtime_state (showtime_id, tenant_id, " + SNAPSHOT + ") values (?, ?, " + SNAPSHOT_PARAMS
-                        + ") on conflict (showtime_id) do nothing")
-                .param(showtimeId).param(p.tenantId()).params(state).update();
+        boolean onlineSales = !Boolean.FALSE.equals(p.onlineSales());
+        int inserted = jdbc.sql("insert into showtime_state (showtime_id, tenant_id, online_sales, " + SNAPSHOT + ") values (?, ?, ?, "
+                        + SNAPSHOT_PARAMS + ") on conflict (showtime_id) do nothing")
+                .param(showtimeId).param(p.tenantId()).param(onlineSales).params(state).update();
         if (inserted > 0) {
             insertSeats(showtimeId, p.tenantId(), seats);
             return;
         }
         lock.lock(showtimeId).orElseThrow(InventoryService::notFound);
+        // Ngoài bản chụp: chỉ khác cờ thì không dựng lại ghế, không vướng ghế đang giữ.
+        jdbc.sql("update showtime_state set online_sales = ? where showtime_id = ?").params(onlineSales, showtimeId).update();
         if (unchanged(showtimeId, state, seats)) {
             return;
         }
@@ -76,6 +79,17 @@ public class InventoryService {
         jdbc.sql("delete from seat_inventory where showtime_id = ?").param(showtimeId).update();
         insertSeats(showtimeId, p.tenantId(), seats);
         events.publishEvent(new SeatsChanged(showtimeId, lock.next(showtimeId), List.of()));
+    }
+
+    /** Bật/tắt bán online của nhiều suất; id lạ hoặc của rạp khác thì bỏ qua (RLS). */
+    @Transactional
+    public void setOnlineSales(List<UUID> showtimeIds, boolean enabled) {
+        TenantContext.require();
+        UUID[] ids = showtimeIds.toArray(UUID[]::new);
+        // Khóa theo thứ tự id: hai lời gọi cùng danh sách chạy song song không khóa chéo nhau.
+        jdbc.sql("select showtime_id from showtime_state where showtime_id = any(?) order by showtime_id for update").param(ids)
+                .query(UUID.class).list();
+        jdbc.sql("update showtime_state set online_sales = ? where showtime_id = any(?)").params(enabled, ids).update();
     }
 
     private boolean unchanged(UUID showtimeId, List<Object> state, List<InventoryPayload.InventorySeat> seats) {

@@ -108,7 +108,10 @@ public class SeatMapQuery {
         record Head(long version, String salesStatus, Instant salesCloseAt, Instant startsAt, String movie, String cinema, String room,
                     int rows, int cols, List<String> labels) {
         }
-        Head h = jdbc.sql("select * from showtime_state where showtime_id = ?").param(showtimeId)
+        // Liệt kê cột: với select *, thêm cột làm bản đang chạy lỗi một lúc khi cập nhật cuốn chiếu.
+        Head h = jdbc.sql("""
+                        select version, sales_status, sales_close_at, starts_at, movie_title, cinema_name, room_name, rows, cols, row_labels
+                        from showtime_state where showtime_id = ?""").param(showtimeId)
                 .query((rs, i) -> new Head(rs.getLong("version"), rs.getString("sales_status"), Sql.instant(rs, "sales_close_at"),
                         Sql.instant(rs, "starts_at"), rs.getString("movie_title"), rs.getString("cinema_name"), rs.getString("room_name"),
                         rs.getInt("rows"), rs.getInt("cols"), Arrays.asList((String[]) rs.getArray("row_labels").getArray())))

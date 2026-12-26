@@ -2,6 +2,7 @@ package com.cinema.booking.inventory;
 
 import com.cinema.common.tenant.TenantContext;
 import com.cinema.common.web.ApiException;
+import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.springframework.http.HttpStatus;
@@ -17,6 +18,9 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 public class InternalShowtimeController {
+
+    record OnlineSalesRequest(UUID tenantId, List<UUID> showtimeIds, Boolean enabled) {
+    }
 
     private final InventoryService inventory;
     private final ShowtimeTenants showtimeTenants;
@@ -52,6 +56,18 @@ public class InternalShowtimeController {
     void cancel(@PathVariable UUID id) {
         asTenant(requireTenant(id), () -> {
             inventory.cancel(id);
+            return null;
+        });
+    }
+
+    @PostMapping("/internal/showtimes/online-sales")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void onlineSales(@RequestBody OnlineSalesRequest r) {
+        if (r.tenantId() == null || r.showtimeIds() == null || r.enabled() == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Thiếu tenantId, showtimeIds hoặc enabled");
+        }
+        asTenant(r.tenantId(), () -> {
+            inventory.setOnlineSales(r.showtimeIds(), r.enabled());
             return null;
         });
     }

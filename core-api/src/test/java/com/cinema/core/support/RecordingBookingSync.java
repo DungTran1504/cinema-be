@@ -9,26 +9,36 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.springframework.http.HttpStatus;
 
 public class RecordingBookingSync implements BookingSync {
 
+    public record OnlineSales(UUID tenantId, List<UUID> showtimeIds, boolean enabled) {
+    }
+
     private final List<TenantSyncPayload> tenants = new CopyOnWriteArrayList<>();
     private final Map<UUID, InventoryPayload> inventories = new ConcurrentHashMap<>();
     private final List<UUID> cancelled = new CopyOnWriteArrayList<>();
+    private final List<OnlineSales> onlineSales = new CopyOnWriteArrayList<>();
     private volatile boolean failNext;
     private volatile boolean loseNextReply;
     private volatile String cancelCode;
+    private final AtomicInteger lostOnlineSalesReplies = new AtomicInteger();
+    private volatile String onlineSalesCode;
     private final AtomicReference<Runnable> beforeOpen = new AtomicReference<>();
 
     public void reset() {
         tenants.clear();
         inventories.clear();
         cancelled.clear();
+        onlineSales.clear();
         failNext = false;
         loseNextReply = false;
         cancelCode = null;
+        lostOnlineSalesReplies.set(0);
+        onlineSalesCode = null;
         beforeOpen.set(null);
     }
 
@@ -43,6 +53,15 @@ public class RecordingBookingSync implements BookingSync {
 
     public void cancelReturns(String code) {
         cancelCode = code;
+    }
+
+    /** {@code times} lời gọi đổi cờ bán online kế tiếp tới booking nhưng phản hồi không về. */
+    public void loseOnlineSalesReplies(int times) {
+        lostOnlineSalesReplies.set(times);
+    }
+
+    public void onlineSalesReturns(String code) {
+        onlineSalesCode = code;
     }
 
     /** Chạy một lần ở đầu openInventory, lúc giao dịch mở bán đang giữ khóa suất. */
@@ -88,6 +107,18 @@ public class RecordingBookingSync implements BookingSync {
     }
 
     @Override
+    public void setOnlineSales(UUID tenantId, List<UUID> showtimeIds, boolean enabled) {
+        maybeFail();
+        onlineSales.add(new OnlineSales(tenantId, List.copyOf(showtimeIds), enabled));
+        if (onlineSalesCode != null) {
+            throw new ApiException(HttpStatus.NOT_FOUND, onlineSalesCode, "Không tìm thấy");
+        }
+        if (lostOnlineSalesReplies.getAndUpdate(n -> Math.max(0, n - 1)) > 0) {
+            throw new ApiException(HttpStatus.BAD_GATEWAY, "SYNC_FAILED", "booking-service không phản hồi");
+        }
+    }
+
+    @Override
     public Map<UUID, Long> ticketsThisMonth() {
         return Map.of();
     }
@@ -102,6 +133,11 @@ public class RecordingBookingSync implements BookingSync {
 
     public InventoryPayload inventory(UUID showtimeId) {
         return inventories.get(showtimeId);
+    }
+
+    /** Mọi lời gọi đổi cờ đã tới booking, theo thứ tự. */
+    public List<OnlineSales> onlineSales() {
+        return onlineSales;
     }
 
     public List<UUID> cancelled() {

@@ -192,7 +192,7 @@ public class OrderService {
         if (!tenant.onlineSalesEnabled()) {
             throw HoldService.onlineSalesPaused();
         }
-        if (!"ON_SALE".equals(locked.salesStatus())) {
+        if (!"ON_SALE".equals(locked.salesStatus()) || !locked.onlineSales()) {
             throw OrderFinalizer.salesClosed();
         }
         Instant now = clock.instant();

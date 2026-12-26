@@ -5,6 +5,7 @@ import com.cinema.common.tenant.TenantContext;
 import com.cinema.common.time.CinemaTime;
 import com.cinema.common.web.ApiException;
 import com.cinema.core.security.Access;
+import com.cinema.core.sync.BookingSync;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Clock;
@@ -18,6 +19,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -26,11 +29,15 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class MovieService {
 
+    private static final Logger log = LoggerFactory.getLogger(MovieService.class);
+
     private final JdbcClient jdbc;
+    private final BookingSync bookingSync;
     private final Clock clock;
 
-    public MovieService(JdbcClient jdbc, Clock clock) {
+    public MovieService(JdbcClient jdbc, BookingSync bookingSync, Clock clock) {
         this.jdbc = jdbc;
+        this.bookingSync = bookingSync;
         this.clock = clock;
     }
 
@@ -63,13 +70,13 @@ public class MovieService {
     @Transactional(readOnly = true)
     public List<MovieView> listPublic(String status) {
         TenantContext.require();
-        return query(status).stream().filter(m -> !m.status().equals(MovieStatus.STOPPED.name())).toList();
+        return query(status).stream().filter(m -> sellsOnline(m.status())).toList();
     }
 
     @Transactional(readOnly = true)
     public MovieView getPublic(UUID id) {
         TenantContext.require();
-        return find(id).filter(m -> !m.status().equals(MovieStatus.STOPPED.name())).orElseThrow(Access::notFound);
+        return find(id).filter(m -> sellsOnline(m.status())).orElseThrow(Access::notFound);
     }
 
     @Transactional
@@ -90,7 +97,9 @@ public class MovieService {
     @Transactional
     public MovieView update(UUID id, MovieRequest r) {
         Access.requireAny(Access.MANAGERS);
-        find(id).orElseThrow(Access::notFound);
+        // Khóa cùng mức với câu update bên dưới, nên không chặn người đang xếp suất nháp cho phim.
+        String before = jdbc.sql("select status from movie where id = ? for no key update").param(id).query(String.class).optional()
+                .orElseThrow(Access::notFound);
         validate(r);
         int updated = jdbc.sql("""
                 update movie set title = ?, duration_minutes = ?, age_rating = ?, genres = ?, language = ?, description = ?,
@@ -103,7 +112,47 @@ public class MovieService {
         if (updated == 0) {
             throw new ApiException(HttpStatus.CONFLICT, "MOVIE_CHANGED", "Phim này vừa được người khác sửa");
         }
+        syncOnlineSales(id, before, status(r));
         return find(id).orElseThrow();
+    }
+
+    /** Phim ngừng chiếu thì chỉ còn bán ở quầy. */
+    public static boolean sellsOnline(String status) {
+        return !MovieStatus.STOPPED.name().equals(status);
+    }
+
+    /** Gọi ở mọi lần lưu, không chỉ khi đổi trạng thái: lưu lại phim là sửa được cờ bị lệch bên booking. */
+    private void syncOnlineSales(UUID id, String before, String after) {
+        List<UUID> showtimes = jdbc.sql("""
+                select id from showtime where movie_id = ? and status = 'ON_SALE' and sales_close_at > ? order by id""")
+                .params(id, Sql.ts(clock.instant())).query(UUID.class).list();
+        if (showtimes.isEmpty()) {
+            return;
+        }
+        UUID tenant = TenantContext.require();
+        boolean enabled = sellsOnline(after);
+        try {
+            bookingSync.setOnlineSales(tenant, showtimes, enabled);
+        } catch (ApiException e) {
+            if (sellsOnline(before) == enabled) {
+                // Cờ không đổi: booking hỏng thì vẫn cho sửa tên, poster.
+                log.warn("Chưa đồng bộ lại được cờ bán online={} của phim {}: {}", enabled, id, e.getCode());
+                return;
+            }
+            // 5xx là không rõ booking đã đổi chưa: trả cờ cũ, kẻo phim không đổi mà khách lại không mua được.
+            if (e.getStatus().is5xxServerError()) {
+                putBack(id, tenant, showtimes, !enabled);
+            }
+            throw new ApiException(HttpStatus.BAD_GATEWAY, "SYNC_FAILED", "Không đồng bộ được với dịch vụ khác");
+        }
+    }
+
+    private void putBack(UUID id, UUID tenant, List<UUID> showtimes, boolean enabled) {
+        try {
+            bookingSync.setOnlineSales(tenant, showtimes, enabled);
+        } catch (ApiException e) {
+            log.error("Chưa trả được cờ bán online={} của phim {}, cần lưu lại phim: {}", enabled, id, e.getCode());
+        }
     }
 
     /** Gọi trong giao dịch có tenant. */
