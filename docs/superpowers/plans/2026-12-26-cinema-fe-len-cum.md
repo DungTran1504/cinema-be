@@ -44,6 +44,8 @@ Vì vậy phần "nâng cấp có dữ liệu cũ" chỉ xảy ra trên k3d. Tr�
 
 ## Cần bạn chốt
 
+**Đã chốt 26/12, cả bốn câu theo đề xuất** (người dùng: "Duyệt theo đề xuất"). Task 8 trở đi vẫn chờ người dùng nói "lên cụm".
+
 1. **Lên cụm sớm hơn 11/01 nếu xong sớm (Task 8).** Đề xuất: **có, sớm nhất 05/01**, khi diễn tập k3d đạt và phần Cloudflare, GCP của bạn đã xong. Đường GCP chưa chạy lần nào nên cần ngày dự phòng, và tín dụng không dùng thì 14/02 cũng mất. Chạy từ 05/01 đến 03/02 ước 230–250 USD, so với khoảng 190 USD nếu lên đúng 11/01. Điều kiện: số dư tín dụng còn từ 270 USD. Ít hơn thì giữ 11/01 và tắt máy ban đêm.
 2. **Trang quản trị nền tảng đặt sau Cloudflare Access (Task 6, 10).** Đề xuất: **có**, theo email của bạn, giống Grafana. Trang này chỉ mình bạn dùng mà tạo và khóa được mọi rạp. Giới hạn cần biết: Access chỉ che trang; API của nó vẫn gọi được qua tên miền khác nếu ai có mật khẩu của bạn. Trang quản trị rạp (`admin.<miền>`) để ngoài Access, vì nhân viên rạp phải vào được.
 3. **Trang khách trong thời gian thử (Task 2).** Đề xuất: **mở công khai, chặn máy tìm kiếm**. Ai có link thì xem và đặt thử được, không có tiền thật; bạn thử trên điện thoại hay gửi link cho người khác đều dễ. Không đồng ý ⇒ đặt cả `*.<miền>` sau Access, thêm khoảng nửa task vì script kiểm phải đi đường khác.
@@ -153,6 +155,7 @@ A7 phải xong **trước lần khởi động đầu tiên** của `core-api`: 
 
 ## Global Constraints
 
+- **Đã duyệt 26/12**, bốn câu trên theo đề xuất.
 - **Nhánh:** `feat/len-cum` ở `cinema-fe` (Task 1–4, 1 PR), `cinema-be` (Task 5, 1 PR), `cinema-infra` (Task 6, 1 PR), cắt bằng `git fetch origin && git switch -c feat/len-cum --no-track origin/main`. Không worktree. Trước khi đổi nhánh xem `git branch --show-current` và `git status`: phiên khác có thể đang mở. Chỉ `git add` đúng file.
 - **Git:** commit tiếng Việt, kết thúc `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>`. Push: `git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push -u origin <nhánh>`. PR base `main`, kết thúc `🤖 Generated with [Claude Code](https://claude.com/claude-code)`. Merge theo câu 4.
 - **Công cụ:** `export PATH="/opt/homebrew/bin:$HOME/.nvm/versions/node/v20.19.0/bin:$PATH"` ở đầu mỗi lệnh. `/usr/local/bin/helm` là 3.12.3, bản cần là 4.3.3 ở `/opt/homebrew/bin`. Script phải chạy được với bash 3.2 của macOS.
