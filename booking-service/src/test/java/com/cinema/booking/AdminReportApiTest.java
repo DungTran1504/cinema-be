@@ -125,13 +125,73 @@ class AdminReportApiTest extends BookingTestBase {
         assertThat(detail.body().path("order").path("code").asString()).isEqualTo(o.text("code"));
     }
 
+    /** Trang nền tảng và Tổng quan của rạp phải ra cùng một số cho cùng những đơn này. */
     @Test
-    void internalTicketStatsCountsPerTenant() {
+    void platformStatsMatchReports() {
+        String from = "2030-12-05T17:00:00Z";
+        String to = "2030-12-12T17:00:00Z";
+        clock.setInstant(Instant.parse("2030-12-12T10:00:00Z"));
+        String stats = "/internal/stats/platform?from=" + from + "&previousFrom=" + from + "&previousTo=" + to + "&since=" + to;
+        long previousBefore = http.get(stats, internal()).body().path("previousTickets").asLong();
         var t = tenant();
-        var st = openShowtime(t, 3);
-        paidOnlineOrder(t, st, st.seat(1), st.seat(2));
-        var r = http.get("/internal/stats/tickets?from=" + clock.instant().minusSeconds(3600), internal());
-        assertThat(r.body().path(t.id().toString()).asLong()).isEqualTo(2L);
+        var a = openShowtime(t, 8, 0, Instant.parse("2030-12-14T14:00:00Z"));
+        var b = openShowtime(t, 8, 0, Instant.parse("2030-12-14T14:00:00Z"));
+        paidOnlineOrder(t, a, a.seat(1), a.seat(2));
+        paidAt(paidOnlineOrder(t, a, a.seat(3)), "2030-12-08T05:00:00Z");
+        paidAt(paidOnlineOrder(t, a, a.seat(4)), "2030-12-05T16:59:59Z");
+        UUID cashier = UUID.randomUUID();
+        counterOrder(t, cashier, holdAsCashier(t, cashier, b, b.seat(1), b.seat(2)), "CASH");
+        var cancelledCounter = counterOrder(t, cashier, holdAsCashier(t, cashier, b, b.seat(3)), "CASH");
+        var refunded = paidOnlineOrder(t, b, b.seat(4), b.seat(5));
+        var refunding = paidOnlineOrder(t, b, b.seat(6));
+        for (var o : new TestResponse[] {cancelledCounter, refunded, refunding}) {
+            gateway.down(o == refunding);
+            http.post("/api/v1/booking/admin/orders/" + o.text("id") + "/refund", java.util.Map.of("reason", "Khách đổi suất"),
+                    TestHttp.bearer(staffJwt(t, "TENANT_OWNER")));
+        }
+        gateway.down(false);
+        var noSeatRefunded = paidWithoutSeat(t, a, a.seat(5));
+        gateway.down(true);
+        var noSeat = paidWithoutSeat(t, a, a.seat(6));
+        gateway.down(false);
+        for (var e : java.util.Map.of(cancelledCounter, "REFUNDED", refunded, "REFUNDED", refunding, "REFUND_PENDING",
+                noSeatRefunded, "REFUNDED", noSeat, "PAID_NO_SEAT").entrySet()) {
+            assertThat(OwnerSql.string("select status from orders where id = ?", UUID.fromString(e.getKey().text("id")))).isEqualTo(e.getValue());
+        }
+
+        long revenue = 0;
+        long tickets = 0;
+        long revenueByDay = 0;
+        for (var st : new Opened[] {a, b}) {
+            for (int day = 6; day <= 12; day++) {
+                var s = summary(t, st, "2030-12-" + String.format("%02d", day)).body();
+                revenue += s.path("revenue").asLong();
+                tickets += s.path("ticketsOnline").asLong() + s.path("ticketsCounter").asLong();
+            }
+            for (var d : revenue7d(t, st).body()) {
+                revenueByDay += d.path("revenue").asLong();
+            }
+        }
+        var platform = http.get(stats, internal()).body();
+        // Không để lại đơn nợ tiền cho lớp test khác.
+        OwnerSql.update("update orders set status = 'REFUNDED' where status in ('REFUND_PENDING', 'PAID_NO_SEAT') and tenant_id = ?", t.id());
+
+        assertThat(revenue).isEqualTo(170_000L + 75_000L + 170_000L).isEqualTo(revenueByDay);
+        assertThat(tickets).isEqualTo(5L);
+        var row = java.util.stream.StreamSupport.stream(platform.path("tenants").spliterator(), false)
+                .filter(x -> x.path("tenantId").asString().equals(t.id().toString())).findFirst().orElseThrow();
+        assertThat(row.path("revenue").asLong()).isEqualTo(revenue);
+        assertThat(row.path("tickets").asLong()).isEqualTo(tickets);
+        assertThat(platform.path("previousTickets").asLong() - previousBefore).isEqualTo(tickets);
+    }
+
+    /** Khách trả tiền xong thì ghế đã là của người khác. */
+    private TestResponse paidWithoutSeat(TenantRef t, Opened st, UUID seat) {
+        var o = createOrder(t, holdOnline(t, st, seat));
+        OwnerSql.update("update seat_inventory set status = 'SOLD', hold_id = ? where showtime_id = ? and seat_id = ?", UUID.randomUUID(),
+                st.showtimeId(), seat);
+        webhook(t, o, "SUCCESS");
+        return o;
     }
 
     @Test

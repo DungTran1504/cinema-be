@@ -159,7 +159,7 @@ class InternalSyncApiTest extends BookingTestBase {
     @Test
     void encodedInternalPathRejectedWithoutToken() throws Exception {
         var res = java.net.http.HttpClient.newHttpClient().send(java.net.http.HttpRequest.newBuilder(
-                java.net.URI.create("http://localhost:" + port + "/%69nternal/stats/tickets?from=2020-01-01T00:00:00Z")).build(),
+                java.net.URI.create("http://localhost:" + port + "/%69nternal/stats/platform?from=2020-01-01T00:00:00Z")).build(),
                 java.net.http.HttpResponse.BodyHandlers.ofString());
         assertThat(res.statusCode()).isIn(401, 403);
     }
