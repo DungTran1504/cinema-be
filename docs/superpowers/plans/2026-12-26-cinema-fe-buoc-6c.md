@@ -50,9 +50,9 @@
 - Ba câu ở cinema-fe#13, đồng ý cả ba: đơn chờ trả của suất quá giờ bán thì khách **vẫn trả tiếp được**; khách đang giữ ghế mà chưa có đơn, gặp màn đóng bán thì **nhả ghế ngay** (cả hai ở Task 6); Lịch chiếu **đánh dấu suất chỉ bán ở quầy** (Task 8).
 - Mật khẩu tạm thay cho email mời, hiện một lần, bắt đổi ở lần đăng nhập đầu (spec §5.10).
 
-## Câu cần người dùng chốt
+## Đã chốt với người dùng 26/12: cả 7 câu theo đề xuất
 
-Các task viết theo đề xuất. Người dùng chọn khác thì sửa task theo "Không đồng ý ⇒" trước khi chạy.
+Các task đã viết theo đề xuất. Phần "Không đồng ý ⇒" giữ lại để tham khảo.
 
 1. **Ai được hủy vé hoàn tiền, và khi nào (Task 5, 13).** Đề xuất:
    - Chủ rạp và quản lý cụm. Thu ngân thì không, để người thu tiền không tự hoàn được tiền.
@@ -80,7 +80,7 @@ Quyết định kỹ thuật tự chọn:
 
 ## Global Constraints
 
-- **Kế hoạch này chờ người dùng duyệt.** Chưa duyệt thì chưa viết code.
+- **Đã chốt 26/12:** 7 câu trên. Kế hoạch (cinema-be#32) chờ người dùng duyệt; chưa duyệt thì chưa viết code.
 - **Nhánh:** `feat/buoc-6c-gia-don-nhan-vien` ở cả hai repo: `git fetch origin && git switch -c feat/buoc-6c-gia-don-nhan-vien --no-track origin/main`. Không worktree. `cinema-be` = Task 1–5 (1 PR), `cinema-fe` = Task 6–15 (1 PR, dựng trên backend local chạy từ nhánh vá). PR FE ghi `Phụ thuộc DungTran1504/cinema-be#<số> (merge và triển khai trước)`. File chưa theo dõi trong `cinema-be` (`docs/design-handoff*`, `docs/experiments/raw/*`): để nguyên, chỉ `git add` đúng file.
 - **Node 20.19.0:** đầu mỗi lệnh `export PATH="$HOME/.nvm/versions/node/v20.19.0/bin:$PATH"`, dùng `npx ng`. Java: `export JAVA_HOME=$(/usr/libexec/java_home -v 21)`.
 - **Git:** commit tiếng Việt, kết thúc `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>`. Push: `git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push -u origin <nhánh>`. PR base `main`, kết thúc `🤖 Generated with [Claude Code](https://claude.com/claude-code)`. Xem CI một lần. **Không merge** khi người dùng chưa nói "duyệt"/"merge".
