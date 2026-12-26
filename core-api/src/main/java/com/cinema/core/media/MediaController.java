@@ -30,7 +30,7 @@ class MediaController {
     @ResponseStatus(HttpStatus.CREATED)
     Map<String, Object> upload(@RequestParam("file") MultipartFile file) throws IOException {
         UUID id = media.store(file.getContentType(), file.getBytes());
-        return Map.of("id", id, "url", "/api/v1/core/public/media/" + id);
+        return Map.of("id", id, "url", MediaService.url(id));
     }
 
     @GetMapping("/api/v1/core/public/media/{id}")

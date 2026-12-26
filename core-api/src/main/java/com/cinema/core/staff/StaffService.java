@@ -1,21 +1,19 @@
 package com.cinema.core.staff;
 
-import com.cinema.common.crypto.Hashes;
 import com.cinema.common.security.Role;
 import com.cinema.common.tenant.TenantContext;
 import com.cinema.common.web.ApiException;
 import com.cinema.core.auth.AuthService;
 import com.cinema.core.auth.PasswordRules;
+import com.cinema.core.auth.TempPasswords;
 import com.cinema.core.auth.UserAccounts;
 import com.cinema.core.security.Access;
-import java.time.Clock;
-import java.time.Duration;
-import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -34,25 +32,21 @@ public class StaffService {
     private static final int MAX_NAME_LENGTH = 80;
     /** Không nói email thuộc rạp nào. */
     private static final String EMAIL_TAKEN = "đã tồn tại";
-    /** Bỏ 0 O 1 l I: người nhận phải gõ lại bằng tay. */
-    private static final String TEMP_PASSWORD_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
-    private static final int TEMP_PASSWORD_LENGTH = 10;
-    private static final Duration TEMP_PASSWORD_TTL = Duration.ofHours(48);
 
     private final JdbcClient jdbc;
     private final UserAccounts users;
     private final PasswordEncoder passwords;
     private final AuthService auth;
-    private final Clock clock;
+    private final TempPasswords tempPasswords;
     private final TransactionTemplate tx;
 
-    public StaffService(JdbcClient jdbc, UserAccounts users, PasswordEncoder passwords, AuthService auth, Clock clock,
-                        PlatformTransactionManager txManager) {
+    public StaffService(JdbcClient jdbc, UserAccounts users, PasswordEncoder passwords, AuthService auth,
+                        TempPasswords tempPasswords, PlatformTransactionManager txManager) {
         this.jdbc = jdbc;
         this.users = users;
         this.passwords = passwords;
         this.auth = auth;
-        this.clock = clock;
+        this.tempPasswords = tempPasswords;
         this.tx = new TransactionTemplate(txManager);
     }
 
@@ -61,39 +55,43 @@ public class StaffService {
         Access.requireAny(Role.TENANT_OWNER);
         return jdbc.sql("select " + UserAccounts.COLUMNS + " from user_account where tenant_id = ? order by created_at")
                 .param(TenantContext.require())
-                .query((rs, i) -> view(UserAccountsRow.of(rs))).list();
+                .query((rs, i) -> StaffView.of(UserAccountsRow.of(rs))).list();
     }
 
-    // Không @Transactional: bcrypt chậm, phải nằm ngoài giao dịch (reissuePassword cũng vậy).
+    // Không @Transactional: bcrypt chậm, phải nằm ngoài giao dịch (issueTempPassword cũng vậy).
     public IssuedStaff create(CreateStaffRequest r) {
         Access.requireAny(Role.TENANT_OWNER);
         tx.executeWithoutResult(s -> checkNew(r));
-        String tempPassword = r.password() == null ? newTempPassword() : null;
+        String tempPassword = r.password() == null ? tempPasswords.next() : null;
         String hash = passwords.encode(tempPassword == null ? r.password() : tempPassword);
         return tx.execute(s -> {
             UUID id = UUID.randomUUID();
             if (!users.insertStaff(id, TenantContext.require(), r.email(), r.name(), hash, r.roles(), r.cinemaIds(),
-                    tempPassword == null ? null : tempPasswordExpiry())) {
+                    tempPassword == null ? null : tempPasswords.expiry())) {
                 throw invalid(Map.of("email", EMAIL_TAKEN));
             }
             return new IssuedStaff(get(id), tempPassword);
         });
     }
 
-    /** Mật khẩu cũ và mọi phiên của người này hết dùng ngay. */
     public IssuedStaff reissuePassword(UUID id) {
         Access.requireAny(Role.TENANT_OWNER);
-        String tempPassword = newTempPassword();
+        return issueTempPassword(() -> lockStaff(id));
+    }
+
+    /** Mật khẩu cũ và mọi phiên của người này hết dùng ngay. {@code lock} khóa dòng tài khoản và kiểm bên gọi có quyền với người đó. */
+    IssuedStaff issueTempPassword(Supplier<UserAccounts.UserRow> lock) {
+        String tempPassword = tempPasswords.next();
         String hash = passwords.encode(tempPassword);
         return tx.execute(s -> {
-            var user = lockStaff(id);
+            var user = lock.get();
             if (!user.active()) {
                 throw new ApiException(HttpStatus.CONFLICT, "STAFF_LOCKED", "Tài khoản đang khóa. Mở khóa trước rồi cấp mật khẩu nhé.");
             }
-            users.setTempPassword(id, hash, tempPasswordExpiry());
-            auth.revokeAllOf(id);
+            users.setTempPassword(user.id(), hash, tempPasswords.expiry());
+            auth.revokeAllOf(user.id());
             auth.forgetFailures(user.email());
-            return new IssuedStaff(get(id), tempPassword);
+            return new IssuedStaff(StaffView.of(users.byId(user.id()).orElseThrow()), tempPassword);
         });
     }
 
@@ -129,18 +127,10 @@ public class StaffService {
         return user;
     }
 
-    private static String newTempPassword() {
-        return Hashes.randomCode(TEMP_PASSWORD_ALPHABET, TEMP_PASSWORD_LENGTH);
-    }
-
-    private Instant tempPasswordExpiry() {
-        return clock.instant().plus(TEMP_PASSWORD_TTL);
-    }
-
     private StaffView get(UUID id) {
         return jdbc.sql("select " + UserAccounts.COLUMNS + " from user_account where id = ? and tenant_id = ?")
                 .params(id, TenantContext.require())
-                .query((rs, i) -> view(UserAccountsRow.of(rs))).optional().orElseThrow(Access::notFound);
+                .query((rs, i) -> StaffView.of(UserAccountsRow.of(rs))).optional().orElseThrow(Access::notFound);
     }
 
     private void checkNew(CreateStaffRequest r) {
@@ -191,10 +181,5 @@ public class StaffService {
 
     private static ApiException invalid(Map<String, Object> fields) {
         return new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Thông tin nhân viên chưa hợp lệ", Map.of("fields", fields));
-    }
-
-    private static StaffView view(UserAccounts.UserRow u) {
-        return new StaffView(u.id(), u.email(), u.name(), u.roles(), u.cinemaIds(), u.active(), u.mustChangePassword(),
-                u.tempPasswordExpiresAt(), u.lastSeenAt());
     }
 }

@@ -8,7 +8,7 @@ import org.springframework.http.HttpStatus;
 public final class SlugRules {
 
     private static final Pattern SLUG = Pattern.compile("^[a-z0-9](?:[a-z0-9-]{1,30}[a-z0-9])$");
-    private static final Set<String> RESERVED = Set.of("admin", "platform", "pay", "grafana", "www", "api");
+    private static final Set<String> RESERVED = Set.of("admin", "platform", "pay", "api", "ws", "www", "grafana", "mail");
 
     private SlugRules() {
     }

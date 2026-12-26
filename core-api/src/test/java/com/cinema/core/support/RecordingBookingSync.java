@@ -28,6 +28,7 @@ public class RecordingBookingSync implements BookingSync {
     private final AtomicInteger lostOnlineSalesReplies = new AtomicInteger();
     private volatile String onlineSalesCode;
     private final AtomicReference<Runnable> beforeOpen = new AtomicReference<>();
+    private final AtomicReference<Runnable> beforeUpsertTenant = new AtomicReference<>();
 
     public void reset() {
         tenants.clear();
@@ -40,13 +41,14 @@ public class RecordingBookingSync implements BookingSync {
         lostOnlineSalesReplies.set(0);
         onlineSalesCode = null;
         beforeOpen.set(null);
+        beforeUpsertTenant.set(null);
     }
 
     public void failNext() {
         failNext = true;
     }
 
-    /** Lần mở bán tới booking làm xong nhưng phản hồi không về. */
+    /** Lần mở bán hoặc đẩy rạp kế tiếp: booking làm xong nhưng phản hồi không về. */
     public void loseNextReply() {
         loseNextReply = true;
     }
@@ -69,6 +71,11 @@ public class RecordingBookingSync implements BookingSync {
         beforeOpen.set(action);
     }
 
+    /** Chạy một lần ở đầu upsertTenant, lúc core đã đọc rạp mà booking chưa nhận. */
+    public void beforeUpsertTenant(Runnable action) {
+        beforeUpsertTenant.set(action);
+    }
+
     private void maybeFail() {
         if (failNext) {
             failNext = false;
@@ -78,8 +85,21 @@ public class RecordingBookingSync implements BookingSync {
 
     @Override
     public void upsertTenant(TenantSyncPayload p) {
+        Runnable action = beforeUpsertTenant.getAndSet(null);
+        if (action != null) {
+            action.run();
+        }
         maybeFail();
         tenants.add(p);
+        maybeLoseReply();
+    }
+
+    private void maybeLoseReply() {
+        if (loseNextReply) {
+            loseNextReply = false;
+            failNext = true;
+            maybeFail();
+        }
     }
 
     @Override
@@ -90,11 +110,7 @@ public class RecordingBookingSync implements BookingSync {
         }
         maybeFail();
         inventories.put(showtimeId, p);
-        if (loseNextReply) {
-            loseNextReply = false;
-            failNext = true;
-            maybeFail();
-        }
+        maybeLoseReply();
     }
 
     @Override

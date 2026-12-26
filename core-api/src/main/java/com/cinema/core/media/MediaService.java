@@ -26,8 +26,18 @@ public class MediaService {
         this.jdbc = jdbc;
     }
 
+    /** Đường dẫn công khai của ảnh. */
+    public static String url(UUID id) {
+        return "/api/v1/core/public/media/" + id;
+    }
+
     public UUID store(String contentType, byte[] bytes) {
         Access.requireAny(Access.MANAGERS);
+        return store(TenantContext.require(), contentType, bytes);
+    }
+
+    /** Bên gọi tự kiểm quyền với rạp này. */
+    public UUID store(UUID tenantId, String contentType, byte[] bytes) {
         if (contentType == null || !TYPES.contains(contentType)) {
             throw invalid("Chỉ nhận ảnh JPEG, PNG hoặc WebP");
         }
@@ -36,7 +46,7 @@ public class MediaService {
         }
         UUID id = UUID.randomUUID();
         jdbc.sql("insert into media (id, tenant_id, content_type, bytes) values (?, ?, ?, ?)")
-                .params(id, TenantContext.require(), contentType, bytes).update();
+                .params(id, tenantId, contentType, bytes).update();
         return id;
     }
 

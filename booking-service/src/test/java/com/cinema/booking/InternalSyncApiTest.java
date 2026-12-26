@@ -128,6 +128,39 @@ class InternalSyncApiTest extends BookingTestBase {
         assertThat(OwnerSql.count("select hold_minutes from tenant_ref where id = ?", t.id())).isEqualTo(12L);
     }
 
+    private TestResponse putTenant(UUID id, String slug, String merchantCode) {
+        return http.put("/internal/tenants/" + id, Map.of("id", id, "slug", slug, "name", "Rạp " + slug, "status", "ACTIVE",
+                "holdMinutes", 10, "maxSeatsPerHold", 8, "merchantCode", merchantCode, "merchantSecret", "bi-mat"), internal());
+    }
+
+    /** Lần tạo rạp trước mất phản hồi: core-api đã bỏ, booking còn dòng mồ côi giữ tên miền con. */
+    @Test
+    void newTenantTakesSlugLeftByFailedCreate() {
+        String slug = unique("lai");
+        UUID first = UUID.randomUUID();
+        UUID second = UUID.randomUUID();
+        UUID third = UUID.randomUUID();
+        for (UUID id : List.of(first, second, third)) {
+            assertThat(putTenant(id, slug, unique("M")).status()).isEqualTo(204);
+        }
+        var live = new TenantRef(third, slug, "", "");
+        var st = openShowtime(live, 4);
+        assertThat(holdOnline(live, st, st.seat(1)).status()).isEqualTo(201);
+        assertThat(OwnerSql.string("select id from tenant_ref where slug = ?", slug)).isEqualTo(third.toString());
+        // Dòng cũ còn nguyên nhưng không còn ứng với tên miền con nào.
+        for (UUID orphan : List.of(first, second)) {
+            assertThat(OwnerSql.string("select slug from tenant_ref where id = ?", orphan)).hasSizeGreaterThan(32);
+        }
+    }
+
+    @Test
+    void failedTenantSyncKeepsSlugOfOtherRow() {
+        var owner = tenant();
+        var other = tenant();
+        assertThat(putTenant(UUID.randomUUID(), owner.slug(), other.merchantCode()).status()).isEqualTo(500);
+        assertThat(OwnerSql.string("select slug from tenant_ref where id = ?", owner.id())).isEqualTo(owner.slug());
+    }
+
     @Test
     void tenantSyncWithoutOnlineSalesDefaultsEnabled() {
         var t = tenant();

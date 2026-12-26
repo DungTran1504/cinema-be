@@ -12,10 +12,15 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpMethod;
 
 /** Rạp bị khóa: trang quản trị chỉ còn xem, trang khách báo ngưng bán, nhân viên vẫn đăng nhập được. */
@@ -190,5 +195,37 @@ class LockedTenantApiTest extends CoreTestBase {
         }
         assertThat(bookingSync.last().holdMinutes()).isEqualTo(12);
         assertThat(bookingSync.last().status()).isEqualTo(TenantStatus.LOCKED);
+    }
+
+    /** Khóa rạp chen vào lúc {@code push} đã đọc trạng thái mà chưa đẩy sang booking. */
+    private void lockDuring(Callable<TestResponse> push) throws Exception {
+        var locking = new AtomicReference<Future<TestResponse>>();
+        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            bookingSync.beforeUpsertTenant(() -> {
+                locking.set(pool.submit(() -> setStatus("LOCKED")));
+                awaitDoneOrLockWaiter(locking.get());
+            });
+            assertThat(push.call().status()).isEqualTo(200);
+            assertThat(locking.get().get(10, TimeUnit.SECONDS).status()).isEqualTo(200);
+        }
+        assertThat(OwnerSql.string("select status from core.tenant where id = ?", tenant.id())).isEqualTo("LOCKED");
+        assertThat(bookingSync.last().status()).isEqualTo(TenantStatus.LOCKED);
+    }
+
+    @Test
+    void emptyPatchDoesNotUnlockBooking() throws Exception {
+        lockDuring(() -> http.patch("/api/v1/core/platform/tenants/" + tenant.id(), Map.of(), TestHttp.bearer(platform)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void merchantSyncDoesNotUnlockBooking(boolean regenerate) throws Exception {
+        lockDuring(() -> http.put("/api/v1/core/platform/tenants/" + tenant.id() + "/merchant", Map.of("regenerateSecret", regenerate),
+                TestHttp.bearer(platform)));
+    }
+
+    @Test
+    void settingsDoNotUnlockBooking() throws Exception {
+        lockDuring(() -> http.put(ADMIN + "/settings", Map.of("holdMinutes", 12, "maxSeatsPerHold", 8), owner));
     }
 }

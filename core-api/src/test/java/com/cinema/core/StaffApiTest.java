@@ -96,21 +96,8 @@ class StaffApiTest extends CoreTestBase {
         return OwnerSql.count("select count(*) from core.refresh_token where user_id = ? and revoked_at is null", userId);
     }
 
-    /** Như race, nhưng `first` chắc chắn giành được khóa trước `second`. */
     private static List<TestResponse> inOrder(UUID userId, Callable<TestResponse> first, Callable<TestResponse> second) throws Exception {
-        var pool = Executors.newFixedThreadPool(2);
-        try (var holder = ownerTx(); var lock = holder.prepareStatement("select id from core.user_account where id = ? for update")) {
-            lock.setObject(1, userId);
-            lock.execute();
-            var a = pool.submit(first);
-            awaitLockWaiters(1);
-            var b = pool.submit(second);
-            awaitLockWaiters(2);
-            holder.commit();
-            return List.of(a.get(10, TimeUnit.SECONDS), b.get(10, TimeUnit.SECONDS));
-        } finally {
-            pool.shutdownNow();
-        }
+        return inOrder("select id from core.user_account where id = ? for update", userId, first, second);
     }
 
     @Test
