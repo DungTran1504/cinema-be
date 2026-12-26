@@ -15,7 +15,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.filter.OncePerRequestFilter;
 
-/** Xác định rạp của request: claim tid trong JWT, hoặc header X-Tenant (slug). */
+/** Xác định rạp của request: claim tid trong JWT, hoặc header X-Tenant (slug). Rạp bị khóa vẫn qua: khách còn xem được vé đã mua. */
 public class TenantFilter extends OncePerRequestFilter {
 
     public static final String HEADER = "X-Tenant";
@@ -41,10 +41,6 @@ public class TenantFilter extends OncePerRequestFilter {
                 }
                 if (fromJwt.isPresent() && !fromJwt.get().equals(resolved.get().id())) {
                     ErrorResponses.write(response, 403, "TENANT_MISMATCH", "Rạp trong yêu cầu không khớp tài khoản");
-                    return;
-                }
-                if (fromJwt.isEmpty() && resolved.get().status() == TenantStatus.LOCKED) {
-                    ErrorResponses.write(response, 403, "TENANT_LOCKED", "Rạp đang tạm ngưng bán vé trực tuyến");
                     return;
                 }
                 tenant = resolved.get().id();

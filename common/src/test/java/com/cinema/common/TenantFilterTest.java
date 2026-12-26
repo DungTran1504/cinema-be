@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.cinema.common.tenant.ResolvedTenant;
 import com.cinema.common.tenant.TenantContext;
 import com.cinema.common.tenant.TenantFilter;
-import com.cinema.common.tenant.TenantStatus;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
@@ -25,8 +24,8 @@ class TenantFilterTest {
     static final UUID A = UUID.randomUUID();
     static final UUID B = UUID.randomUUID();
     static final Map<String, ResolvedTenant> TENANTS = Map.of(
-            "rap-a", new ResolvedTenant(A, "rap-a", TenantStatus.ACTIVE),
-            "rap-b", new ResolvedTenant(B, "rap-b", TenantStatus.LOCKED));
+            "rap-a", new ResolvedTenant(A, "rap-a"),
+            "rap-b", new ResolvedTenant(B, "rap-b"));
 
     final TenantFilter filter = new TenantFilter(slug -> Optional.ofNullable(TENANTS.get(slug)));
 
@@ -69,15 +68,6 @@ class TenantFilterTest {
         var res = run(req, new AtomicReference<>());
         assertThat(res.getStatus()).isEqualTo(403);
         assertThat(res.getContentAsString()).contains("\"code\":\"TENANT_MISMATCH\"");
-    }
-
-    @Test
-    void lockedTenantBlocksPublicRequest() throws Exception {
-        var req = new MockHttpServletRequest();
-        req.addHeader("X-Tenant", "rap-b");
-        var res = run(req, new AtomicReference<>());
-        assertThat(res.getStatus()).isEqualTo(403);
-        assertThat(res.getContentAsString()).contains("\"code\":\"TENANT_LOCKED\"");
     }
 
     @Test

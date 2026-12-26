@@ -2,6 +2,7 @@ package com.cinema.core.tenant;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.cinema.common.tenant.ResolvedTenant;
 import com.cinema.core.support.CoreTestBase;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -26,6 +27,6 @@ class CoreTenantResolverCacheTest extends CoreTestBase {
     @Test
     void existingSlugIsResolved() {
         var t = newTenant();
-        assertThat(resolver.bySlug(t.slug())).isPresent();
+        assertThat(resolver.bySlug(t.slug())).contains(new ResolvedTenant(t.id(), t.slug()));
     }
 }
