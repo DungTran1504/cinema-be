@@ -6,6 +6,7 @@ import com.cinema.common.tenant.TenantStatus;
 import com.cinema.core.support.CoreTestBase;
 import com.cinema.core.sync.TenantSyncPayload;
 import com.cinema.testsupport.TestHttp;
+import com.cinema.testsupport.TestResponse;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -51,6 +52,27 @@ class PlatformTenantApiTest extends CoreTestBase {
         var r = createTenant("B", slug, unique("b") + "@b.vn");
         assertThat(r.status()).isEqualTo(409);
         assertThat(r.code()).isEqualTo("SLUG_TAKEN");
+    }
+
+    @Test
+    void ownerPasswordRules() {
+        String bytes72 = "ạ".repeat(24);
+        for (String bad : List.of("1234567", bytes72 + "a")) {
+            String slug = unique("mk");
+            var r = createTenant(slug, bad);
+            assertThat(r.status()).isEqualTo(400);
+            assertThat(r.code()).isEqualTo("VALIDATION_FAILED");
+            assertThat(r.body().path("details").path("fields").path("ownerPassword").asString("")).isNotBlank();
+            assertThat(listSlugs()).doesNotContain(slug);
+        }
+        String slug = unique("mk");
+        assertThat(createTenant(slug, bytes72).status()).isEqualTo(201);
+        assertThat(login(slug + "@x.vn", bytes72).status()).isEqualTo(200);
+    }
+
+    private TestResponse createTenant(String slug, String ownerPassword) {
+        return http.post("/api/v1/core/platform/tenants", Map.of("name", "Rạp " + slug, "slug", slug, "ownerEmail", slug + "@x.vn",
+                "ownerName", "Chủ rạp", "ownerPassword", ownerPassword), TestHttp.bearer(platform));
     }
 
     @Test

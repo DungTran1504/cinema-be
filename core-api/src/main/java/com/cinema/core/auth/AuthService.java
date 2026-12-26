@@ -3,7 +3,6 @@ package com.cinema.core.auth;
 import com.cinema.common.crypto.Hashes;
 import com.cinema.common.db.Sql;
 import com.cinema.common.web.ApiException;
-import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -28,10 +27,6 @@ public class AuthService {
     public static final Duration REFRESH_TTL = Duration.ofDays(7);
     /** Token vừa xoay còn dùng lại được: F5 liên tiếp hay hai tab cùng làm mới không mất phiên. */
     public static final Duration REFRESH_GRACE = Duration.ofSeconds(20);
-
-    static final int MIN_PASSWORD_LENGTH = 8;
-    /** Giới hạn của bcrypt. */
-    static final int MAX_PASSWORD_BYTES = 72;
 
     private record RefreshRow(UUID id, UUID familyId, Instant expiresAt, Instant revokedAt, Instant rotatedAt) {
     }
@@ -91,12 +86,9 @@ public class AuthService {
 
     /** Đổi mật khẩu, đóng mọi phiên cũ và mở phiên mới. Như login: bcrypt làm trước, trong khóa chỉ đọc lại rồi ghi. */
     public TokenResponse changePassword(UUID userId, String current, String next, String ip) {
-        if (next == null || next.length() < MIN_PASSWORD_LENGTH) {
-            throw invalidNewPassword("tối thiểu " + MIN_PASSWORD_LENGTH + " ký tự");
-        }
-        if (next.getBytes(StandardCharsets.UTF_8).length > MAX_PASSWORD_BYTES) {
-            throw invalidNewPassword("quá dài, tối đa " + MAX_PASSWORD_BYTES + " byte");
-        }
+        PasswordRules.problem(next).ifPresent(reason -> {
+            throw invalidNewPassword(reason);
+        });
         var checked = users.byId(userId).filter(UserAccounts.UserRow::active).orElseThrow(AuthService::sessionOver);
         throttle.check(checked.email(), ip);
         TokenResponse session = null;

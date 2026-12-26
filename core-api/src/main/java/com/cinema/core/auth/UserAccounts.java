@@ -18,11 +18,11 @@ public class UserAccounts {
 
     /** Liệt kê cột: với select *, thêm cột làm bản đang chạy lỗi một lúc khi cập nhật cuốn chiếu. */
     public static final String COLUMNS = "id, tenant_id, email, name, password_hash, roles, cinema_ids, active, "
-            + "must_change_password, temp_password_expires_at";
+            + "must_change_password, temp_password_expires_at, last_seen_at";
 
     public record UserRow(UUID id, UUID tenantId, String email, String name, String passwordHash,
                           List<String> roles, List<UUID> cinemaIds, boolean active,
-                          boolean mustChangePassword, Instant tempPasswordExpiresAt) {
+                          boolean mustChangePassword, Instant tempPasswordExpiresAt, Instant lastSeenAt) {
 
         public UserView view() {
             return new UserView(id, email, name, mustChangePassword ? List.of() : roles, tenantId, cinemaIds, mustChangePassword);
@@ -64,6 +64,24 @@ public class UserAccounts {
                 .update();
     }
 
+    /** Có {@code tempPasswordExpiresAt} thì mật khẩu là tạm. Trả false nếu email đã có người dùng, kể cả khi người khác vừa ghi xong. */
+    public boolean insertStaff(UUID id, UUID tenantId, String email, String name, String passwordHash, List<String> roles,
+                               List<UUID> cinemaIds, Instant tempPasswordExpiresAt) {
+        return jdbc.sql("""
+                insert into user_account (id, tenant_id, email, name, password_hash, roles, cinema_ids,
+                                          must_change_password, temp_password_expires_at)
+                values (?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict (email) do nothing""")
+                .params(id, tenantId, email.trim().toLowerCase(), name, passwordHash, roles.toArray(String[]::new),
+                        cinemaIds.toArray(UUID[]::new), tempPasswordExpiresAt != null, Sql.ts(tempPasswordExpiresAt))
+                .update() > 0;
+    }
+
+    /** Mật khẩu tạm: đăng nhập được tới {@code expiresAt} và phải đổi mới dùng tiếp. */
+    public void setTempPassword(UUID id, String passwordHash, Instant expiresAt) {
+        jdbc.sql("update user_account set password_hash = ?, must_change_password = true, temp_password_expires_at = ? where id = ?")
+                .params(passwordHash, Sql.ts(expiresAt), id).update();
+    }
+
     /** Mật khẩu do chính người dùng đặt: hết là mật khẩu tạm. */
     void setPassword(UUID id, String passwordHash) {
         jdbc.sql("""
@@ -80,7 +98,7 @@ public class UserAccounts {
         return new UserRow(rs.getObject("id", UUID.class), rs.getObject("tenant_id", UUID.class), rs.getString("email"),
                 rs.getString("name"), rs.getString("password_hash"), strings(rs.getArray("roles")),
                 uuids(rs.getArray("cinema_ids")), rs.getBoolean("active"), rs.getBoolean("must_change_password"),
-                Sql.instant(rs, "temp_password_expires_at"));
+                Sql.instant(rs, "temp_password_expires_at"), Sql.instant(rs, "last_seen_at"));
     }
 
     static List<String> strings(Array a) throws SQLException {

@@ -1,11 +1,16 @@
 package com.cinema.core.staff;
 
+import com.cinema.common.crypto.Hashes;
 import com.cinema.common.security.Role;
 import com.cinema.common.tenant.TenantContext;
 import com.cinema.common.web.ApiException;
 import com.cinema.core.auth.AuthService;
+import com.cinema.core.auth.PasswordRules;
 import com.cinema.core.auth.UserAccounts;
 import com.cinema.core.security.Access;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -15,26 +20,40 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 public class StaffService {
 
-    public record PatchStaffRequest(List<String> roles, List<UUID> cinemaIds, Boolean active) {
+    public record PatchStaffRequest(String name, List<String> roles, List<UUID> cinemaIds, Boolean active) {
     }
 
     private static final Set<String> GRANTABLE = Set.of(Role.CINEMA_MANAGER.name(), Role.CASHIER.name(), Role.TICKET_CHECKER.name());
+    private static final int MAX_NAME_LENGTH = 80;
+    /** Không nói email thuộc rạp nào. */
+    private static final String EMAIL_TAKEN = "đã tồn tại";
+    /** Bỏ 0 O 1 l I: người nhận phải gõ lại bằng tay. */
+    private static final String TEMP_PASSWORD_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+    private static final int TEMP_PASSWORD_LENGTH = 10;
+    private static final Duration TEMP_PASSWORD_TTL = Duration.ofHours(48);
 
     private final JdbcClient jdbc;
     private final UserAccounts users;
     private final PasswordEncoder passwords;
     private final AuthService auth;
+    private final Clock clock;
+    private final TransactionTemplate tx;
 
-    public StaffService(JdbcClient jdbc, UserAccounts users, PasswordEncoder passwords, AuthService auth) {
+    public StaffService(JdbcClient jdbc, UserAccounts users, PasswordEncoder passwords, AuthService auth, Clock clock,
+                        PlatformTransactionManager txManager) {
         this.jdbc = jdbc;
         this.users = users;
         this.passwords = passwords;
         this.auth = auth;
+        this.clock = clock;
+        this.tx = new TransactionTemplate(txManager);
     }
 
     @Transactional(readOnly = true)
@@ -45,50 +64,76 @@ public class StaffService {
                 .query((rs, i) -> view(UserAccountsRow.of(rs))).list();
     }
 
-    @Transactional
-    public StaffView create(CreateStaffRequest r) {
+    // Không @Transactional: bcrypt chậm, phải nằm ngoài giao dịch (reissuePassword cũng vậy).
+    public IssuedStaff create(CreateStaffRequest r) {
         Access.requireAny(Role.TENANT_OWNER);
-        Map<String, Object> fields = new LinkedHashMap<>();
-        if (r.email() == null || !r.email().contains("@")) {
-            fields.put("email", "không hợp lệ");
-        } else if (users.emailExists(r.email())) {
-            fields.put("email", "đã tồn tại");
-        }
-        if (r.name() == null || r.name().isBlank()) {
-            fields.put("name", "bắt buộc");
-        }
-        if (r.password() == null || r.password().length() < 8) {
-            fields.put("password", "tối thiểu 8 ký tự");
-        }
-        checkRolesAndCinemas(r.roles(), r.cinemaIds(), fields);
-        failIf(fields);
-        UUID id = UUID.randomUUID();
-        users.insert(id, TenantContext.require(), r.email(), r.name(), passwords.encode(r.password()), r.roles(),
-                r.cinemaIds() == null ? List.of() : r.cinemaIds());
-        return get(id);
+        List<UUID> cinemas = r.cinemaIds() == null ? List.of() : r.cinemaIds();
+        tx.executeWithoutResult(s -> checkNew(r, cinemas));
+        String tempPassword = r.password() == null ? newTempPassword() : null;
+        String hash = passwords.encode(tempPassword == null ? r.password() : tempPassword);
+        return tx.execute(s -> {
+            UUID id = UUID.randomUUID();
+            if (!users.insertStaff(id, TenantContext.require(), r.email(), r.name(), hash, r.roles(), cinemas,
+                    tempPassword == null ? null : tempPasswordExpiry())) {
+                throw invalid(Map.of("email", EMAIL_TAKEN));
+            }
+            return new IssuedStaff(get(id), tempPassword);
+        });
+    }
+
+    /** Mật khẩu cũ và mọi phiên của người này hết dùng ngay. */
+    public IssuedStaff reissuePassword(UUID id) {
+        Access.requireAny(Role.TENANT_OWNER);
+        String tempPassword = newTempPassword();
+        String hash = passwords.encode(tempPassword);
+        return tx.execute(s -> {
+            if (!lockStaff(id).active()) {
+                throw new ApiException(HttpStatus.CONFLICT, "STAFF_LOCKED", "Tài khoản đang khóa. Mở khóa trước rồi cấp mật khẩu nhé.");
+            }
+            users.setTempPassword(id, hash, tempPasswordExpiry());
+            auth.revokeAllOf(id);
+            return new IssuedStaff(get(id), tempPassword);
+        });
     }
 
     @Transactional
     public StaffView patch(UUID id, PatchStaffRequest r) {
         Access.requireAny(Role.TENANT_OWNER);
-        StaffView current = get(id);
-        if (current.roles().contains(Role.TENANT_OWNER.name())) {
-            throw Access.forbidden();
-        }
+        UserAccounts.UserRow current = lockStaff(id);
         Map<String, Object> fields = new LinkedHashMap<>();
+        if (r.name() != null) {
+            checkName(r.name(), fields);
+        }
         List<String> roles = r.roles() == null ? current.roles() : r.roles();
         List<UUID> cinemas = r.cinemaIds() == null ? current.cinemaIds() : r.cinemaIds();
         checkRolesAndCinemas(roles, cinemas, fields);
         failIf(fields);
-        jdbc.sql("update user_account set roles = ?, cinema_ids = ? where id = ?")
-                .params(roles.toArray(String[]::new), cinemas.toArray(UUID[]::new), id).update();
-        if (r.active() != null) {
-            jdbc.sql("update user_account set active = ? where id = ?").params(r.active(), id).update();
-            if (!r.active()) {
-                auth.revokeAllOf(id);
-            }
+        jdbc.sql("update user_account set name = ?, roles = ?, cinema_ids = ?, active = ? where id = ?")
+                .params(r.name() == null ? current.name() : r.name(), roles.toArray(String[]::new), cinemas.toArray(UUID[]::new),
+                        r.active() == null ? current.active() : r.active(), id)
+                .update();
+        if (Boolean.FALSE.equals(r.active())) {
+            auth.revokeAllOf(id);
         }
         return get(id);
+    }
+
+    /** Khóa rồi mới đọc: hai người cùng sửa thì người sau thấy bản vừa ghi. Tài khoản chủ rạp không sửa được ở đây. */
+    private UserAccounts.UserRow lockStaff(UUID id) {
+        UUID tenant = TenantContext.require();
+        var user = users.lock(id).filter(u -> tenant.equals(u.tenantId())).orElseThrow(Access::notFound);
+        if (user.roles().contains(Role.TENANT_OWNER.name())) {
+            throw Access.forbidden();
+        }
+        return user;
+    }
+
+    private static String newTempPassword() {
+        return Hashes.randomCode(TEMP_PASSWORD_ALPHABET, TEMP_PASSWORD_LENGTH);
+    }
+
+    private Instant tempPasswordExpiry() {
+        return clock.instant().plus(TEMP_PASSWORD_TTL);
     }
 
     private StaffView get(UUID id) {
@@ -97,11 +142,34 @@ public class StaffService {
                 .query((rs, i) -> view(UserAccountsRow.of(rs))).optional().orElseThrow(Access::notFound);
     }
 
+    private void checkNew(CreateStaffRequest r, List<UUID> cinemas) {
+        Map<String, Object> fields = new LinkedHashMap<>();
+        if (r.email() == null || !r.email().contains("@")) {
+            fields.put("email", "không hợp lệ");
+        } else if (users.emailExists(r.email())) {
+            fields.put("email", EMAIL_TAKEN);
+        }
+        checkName(r.name(), fields);
+        if (r.password() != null) {
+            PasswordRules.problem(r.password()).ifPresent(reason -> fields.put("password", reason));
+        }
+        checkRolesAndCinemas(r.roles(), cinemas, fields);
+        failIf(fields);
+    }
+
+    private static void checkName(String name, Map<String, Object> fields) {
+        if (name == null || name.isBlank()) {
+            fields.put("name", "bắt buộc");
+        } else if (name.length() > MAX_NAME_LENGTH) {
+            fields.put("name", "tối đa " + MAX_NAME_LENGTH + " ký tự");
+        }
+    }
+
     private void checkRolesAndCinemas(List<String> roles, List<UUID> cinemaIds, Map<String, Object> fields) {
         if (roles == null || roles.isEmpty() || !GRANTABLE.containsAll(roles)) {
             fields.put("roles", "chỉ gồm CINEMA_MANAGER, CASHIER, TICKET_CHECKER");
         }
-        if (cinemaIds != null && !cinemaIds.isEmpty()) {
+        if (!cinemaIds.isEmpty()) {
             long found = jdbc.sql("select count(*) from cinema where id = any(?)").param(cinemaIds.toArray(UUID[]::new))
                     .query(Long.class).single();
             if (found != cinemaIds.size()) {
@@ -112,11 +180,16 @@ public class StaffService {
 
     private static void failIf(Map<String, Object> fields) {
         if (!fields.isEmpty()) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Thông tin nhân viên chưa hợp lệ", Map.of("fields", fields));
+            throw invalid(fields);
         }
     }
 
+    private static ApiException invalid(Map<String, Object> fields) {
+        return new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Thông tin nhân viên chưa hợp lệ", Map.of("fields", fields));
+    }
+
     private static StaffView view(UserAccounts.UserRow u) {
-        return new StaffView(u.id(), u.email(), u.name(), u.roles(), u.cinemaIds(), u.active());
+        return new StaffView(u.id(), u.email(), u.name(), u.roles(), u.cinemaIds(), u.active(), u.mustChangePassword(),
+                u.tempPasswordExpiresAt(), u.lastSeenAt());
     }
 }

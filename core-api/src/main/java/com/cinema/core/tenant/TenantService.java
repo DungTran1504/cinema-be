@@ -3,6 +3,7 @@ package com.cinema.core.tenant;
 import com.cinema.common.crypto.Hashes;
 import com.cinema.common.tenant.TenantStatus;
 import com.cinema.common.web.ApiException;
+import com.cinema.core.auth.PasswordRules;
 import com.cinema.core.auth.UserAccounts;
 import com.cinema.core.sync.BookingSync;
 import com.cinema.core.sync.PaymockSync;
@@ -43,6 +44,10 @@ public class TenantService {
     @Transactional
     public TenantView create(CreateTenantRequest r) {
         SlugRules.validate(r.slug());
+        PasswordRules.problem(r.ownerPassword()).ifPresent(reason -> {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Mật khẩu chưa hợp lệ",
+                    Map.of("fields", Map.of("ownerPassword", reason)));
+        });
         if (jdbc.sql("select count(*) from tenant where slug = ?").param(r.slug()).query(Long.class).single() > 0) {
             throw slugTaken();
         }
