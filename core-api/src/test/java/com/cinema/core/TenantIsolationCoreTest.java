@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.cinema.core.support.CoreTestBase;
 import com.cinema.core.support.Layouts;
+import com.cinema.testsupport.OwnerSql;
 import com.cinema.testsupport.TestHttp;
+import com.cinema.testsupport.TestResponse;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -46,6 +48,32 @@ class TenantIsolationCoreTest extends CoreTestBase {
         http.get("/api/v1/core/admin/movies/stats", TestHttp.bearer(t.ownerToken())).body()
                 .forEach(n -> shows.put(n.path("movieId").asString(), n.path("upcomingShows").asLong(-1)));
         return shows;
+    }
+
+    @Test
+    void priceBoardOfOtherTenantIs404() {
+        var a = newTenant();
+        var b = newTenant();
+        UUID cinemaOfA = createCinema(a.ownerToken(), "Cụm A");
+        assertThat(priceBoard(a, cinemaOfA).status()).isEqualTo(200);
+        assertThat(priceBoard(b, cinemaOfA).status()).isEqualTo(404);
+    }
+
+    /** user_account không có RLS nên câu đọc tên phải tự lọc theo rạp. */
+    @Test
+    void priceBoardDoesNotNameUserOfOtherTenant() {
+        var a = newTenant();
+        var b = newTenant();
+        UUID cinemaOfA = createCinema(a.ownerToken(), "Cụm A");
+        http.put("/api/v1/core/admin/cinemas/" + cinemaOfA + "/prices", Map.of("VIP", 95000), TestHttp.bearer(a.ownerToken()));
+        assertThat(priceBoard(a, cinemaOfA).text("updatedBy")).isEqualTo("Chủ rạp");
+        OwnerSql.update("update core.price set updated_by = (select id from core.user_account where email = ?) where cinema_id = ?",
+                b.ownerEmail(), cinemaOfA);
+        assertThat(priceBoard(a, cinemaOfA).body().path("updatedBy").isNull()).isTrue();
+    }
+
+    private TestResponse priceBoard(TenantFixture t, UUID cinema) {
+        return http.get("/api/v1/core/admin/cinemas/" + cinema + "/price-board", TestHttp.bearer(t.ownerToken()));
     }
 
     @Test
