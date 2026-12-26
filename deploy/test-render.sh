@@ -33,7 +33,8 @@ done
 check "booking-service: ingress /api/v1/booking trên $ADMIN + $WILD" 'grep -q "path: /api/v1/booking" <<< "$B" && grep -qF "host: \"$ADMIN\"" <<< "$B" && grep -qF "host: \"$WILD\"" <<< "$B"'
 check "realtime-gateway: ingress /ws" 'grep -q "path: /ws" <<< "$R"'
 check "payment-mock: ingress trên $PAYH" 'grep -qF "host: \"$PAYH\"" <<< "$P"'
-check "payment-mock: ingress chỉ mở /pay, /api/payments, /admin (không / ⇒ không lộ /actuator, /internal)" '! grep -q "path: /$" <<< "$P" && grep -q "path: /pay$" <<< "$P" && grep -q "path: /api/payments$" <<< "$P" && grep -q "path: /admin$" <<< "$P"'
+check "payment-mock: ingress chỉ mở /pay, /api/payments, /admin, /assets (không / ⇒ không lộ /actuator, /internal)" '[ "$(grep -o -- "- path: /.*$" <<< "$P" | sort | tr "\n" " ")" = "- path: /admin - path: /api/payments - path: /assets - path: /pay " ]'
+check "payment-mock: trang nút vặn sự cố có đường về quản trị nền tảng" 'grep -qE "^ *platform-base-url: https?://platform\." <<< "$P"'
 check "payment-mock: nút vặn sự cố bật ở $ENV (chế độ thí nghiệm)" 'grep -q "^ *chaos-enabled: true$" <<< "$P"'
 check "payment-mock: values chung không bật nút vặn sự cố" '! grep -q "chaos-enabled: *[^f ]" "$D/values/payment-mock.yaml"'
 for s in B R C P; do

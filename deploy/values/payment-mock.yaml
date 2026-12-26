@@ -5,10 +5,10 @@ envFromSecrets:
   - {name: CINEMA_INTERNAL_TOKEN, secret: cinema-internal, key: CINEMA_INTERNAL_TOKEN}
   - {name: PAYMOCK_ADMIN_USER, secret: paymock-admin, key: PAYMOCK_ADMIN_USER}
   - {name: PAYMOCK_ADMIN_PASSWORD, secret: paymock-admin, key: PAYMOCK_ADMIN_PASSWORD}
-# Chỉ các đường dẫn công khai: trang thanh toán, API cổng (ký HMAC), trang nút vặn sự cố (basic auth).
+# Chỉ các đường dẫn công khai: trang thanh toán, API cổng (ký HMAC), trang nút vặn sự cố (basic auth), CSS/JS/font của hai trang.
 # Không mở "/" để /actuator/** và /internal/** không bao giờ ra internet (spec §5).
 ingress:
-  paths: [/pay, /api/payments, /admin]
+  paths: [/pay, /api/payments, /admin, /assets]
 config:
   management:
     metrics:

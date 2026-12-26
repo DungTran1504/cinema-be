@@ -1,6 +1,7 @@
 package com.cinema.paymock.chaos;
 
 import com.cinema.common.web.ApiException;
+import java.time.Duration;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -11,6 +12,8 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class ChaosRepository {
 
+    /** Trễ quá lớn thì giờ hẹn gửi vượt khoảng thời gian DB lưu được và mọi lần trả tiền lỗi. */
+    private static final long MAX_DELAY_MS = Duration.ofDays(1).toMillis();
     private static final RowMapper<ChaosConfig> ROW = (rs, i) -> new ChaosConfig(rs.getLong("webhook_delay_ms"), rs.getInt("failure_rate_pct"),
             rs.getInt("duplicate_count"), rs.getBoolean("drop_webhook"), rs.getBoolean("out_of_order"), rs.getBoolean("bad_signature"));
 
@@ -38,7 +41,7 @@ public class ChaosRepository {
 
     /** Gộp trong một câu update, không đọc rồi ghi: hai người cùng sửa hai nút thì không đè nhau. */
     public ChaosConfig patch(ChaosConfig.Patch p) {
-        if (outside(p.webhookDelayMs(), Long.MAX_VALUE) || outside(p.failureRatePct(), 100) || outside(p.duplicateCount(), 10)) {
+        if (outside(p.webhookDelayMs(), MAX_DELAY_MS) || outside(p.failureRatePct(), 100) || outside(p.duplicateCount(), 10)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_FAILED", "Cấu hình sự cố không hợp lệ", Map.of());
         }
         return jdbc.sql("""

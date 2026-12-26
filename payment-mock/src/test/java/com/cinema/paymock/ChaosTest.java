@@ -9,14 +9,22 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.temporal.ChronoUnit;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.thymeleaf.ITemplateEngine;
+import org.thymeleaf.context.Context;
 import tools.jackson.databind.node.ObjectNode;
 
 class ChaosTest extends PaymockTestBase {
+
+    @Autowired
+    private ITemplateEngine templates;
 
     @Test
     void duplicatesShareEventId() {
@@ -112,6 +120,50 @@ class ChaosTest extends PaymockTestBase {
         }
         assertThat(http.get("/admin/api/chaos", admin()).body().path("failureRatePct").asInt()).isEqualTo(20);
         assertThat(http.get("/admin/api/chaos", admin()).body().path("duplicateCount").asInt()).isEqualTo(2);
+    }
+
+    /** Số cực lớn thì giờ hẹn gửi không lưu được và mọi lần trả tiền lỗi. Pha trễ 16 phút của E7 vẫn được. */
+    @Test
+    void delayIsCappedAtOneDay() {
+        String full = "{\"webhookDelayMs\":%d,\"failureRatePct\":0,\"duplicateCount\":0,\"dropWebhook\":false,\"outOfOrder\":false,\"badSignature\":false}";
+        chaos(1500, 0, 0, false, false, false);
+        for (long tooLong : new long[] {86_400_001L, Long.MAX_VALUE}) {
+            for (var r : List.of(http.put("/admin/api/chaos", full.formatted(tooLong), admin()),
+                    http.patch("/admin/api/chaos", Map.of("webhookDelayMs", tooLong), admin()))) {
+                assertThat(r.status()).as(tooLong + " ms").isEqualTo(400);
+                assertThat(r.code()).isEqualTo("VALIDATION_FAILED");
+            }
+        }
+        assertThat(http.get("/admin/api/chaos", admin()).body().path("webhookDelayMs").asLong()).isEqualTo(1500);
+        for (long allowed : new long[] {960_000L, 86_400_000L}) {
+            assertThat(http.put("/admin/api/chaos", full.formatted(allowed), admin()).status()).isEqualTo(200);
+            assertThat(http.patch("/admin/api/chaos", Map.of("webhookDelayMs", allowed), admin()).body().path("webhookDelayMs").asLong()).isEqualTo(allowed);
+        }
+        assertThat(simulate(create().text("paymentId"), "success").text("status")).isEqualTo("SUCCESS");
+    }
+
+    @Test
+    void chaosPageFollowsDesign() {
+        String page = http.get("/admin/chaos", admin()).body().asString();
+        assertThat(page).contains("Độ trễ webhook", "Tỉ lệ thất bại", "Số lần gửi trùng", "Mất webhook", "Gửi sai thứ tự", "Sai chữ ký");
+        assertThat(page).contains("mã 400").doesNotContain("mã 401");
+        assertThat(page).contains("Về quản trị nền tảng", "href=\"http://localhost:4202\"", ">localhost:18084<");
+        assertThat(page).contains("src=\"/assets/chaos.js\"", "href=\"/assets/admin.css\"", "href=\"/assets/platform.css\"");
+        assertThat(page).as("không script nội tuyến").doesNotContainPattern("<script(?![^>]*\\ssrc=)").doesNotContainPattern("\\son[a-z]+=");
+        for (String asset : List.of("chaos.js", "admin.css", "platform.css")) {
+            var r = http.get("/assets/" + asset, Map.of());
+            assertThat(r.status()).as(asset).isEqualTo(200);
+            assertThat(String.valueOf(r.headers().getContentType())).as(asset).startsWith(asset.endsWith(".js") ? "text/javascript" : "text/css");
+        }
+    }
+
+    @Test
+    void chaosPageHidesPlatformLinkWhenBlank() {
+        for (String blank : new String[] {"", " ", null}) {
+            var model = new Context(Locale.of("vi"), new HashMap<>(Map.of("host", "pay.rap.vn")));
+            model.setVariable("platformUrl", blank);
+            assertThat(templates.process("chaos", model)).contains("pay.rap.vn", "Nút vặn sự cố").doesNotContain("Về quản trị nền tảng");
+        }
     }
 
     @Test

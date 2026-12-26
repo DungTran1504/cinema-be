@@ -11,6 +11,7 @@ cinema:
   internal-token: dev-internal-token
 paymock:
   public-base-url: http://localhost:18084
+  platform-base-url: http://localhost:4202
   simulate-enabled: true
   chaos-enabled: true
   admin:

@@ -5,6 +5,7 @@ ingress:
 config:
   paymock:
     public-base-url: https://pay.DOMAIN
+    platform-base-url: https://platform.DOMAIN
     # CHẾ ĐỘ THÍ NGHIỆM: k6 thanh toán không cần trình duyệt (spec §10). TẮT KHI BÁN.
     simulate-enabled: true
     # CHẾ ĐỘ THÍ NGHIỆM: trang và API nút vặn sự cố ở /admin (spec §10, E7). TẮT KHI BÁN.

@@ -1,10 +1,10 @@
 package com.cinema.paymock.chaos;
 
 import com.cinema.paymock.webhook.RecentPayments;
+import java.net.URI;
 import java.util.List;
-import java.util.Map;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -17,13 +17,16 @@ import org.springframework.web.bind.annotation.ResponseBody;
 class ChaosController {
 
     private final ChaosRepository chaos;
-    private final JdbcClient jdbc;
     private final RecentPayments payments;
+    private final String host;
+    private final String platformUrl;
 
-    ChaosController(ChaosRepository chaos, JdbcClient jdbc, RecentPayments payments) {
+    ChaosController(ChaosRepository chaos, RecentPayments payments, @Value("${paymock.public-base-url}") String publicBaseUrl,
+                    @Value("${paymock.platform-base-url:}") String platformUrl) {
         this.chaos = chaos;
-        this.jdbc = jdbc;
         this.payments = payments;
+        this.host = URI.create(publicBaseUrl).getAuthority();
+        this.platformUrl = platformUrl;
     }
 
     @GetMapping("/admin/api/chaos")
@@ -51,13 +54,11 @@ class ChaosController {
         return payments.latest();
     }
 
+    /** Trang chỉ có khung; cấu hình và giao dịch do chaos.js hỏi hai API trên. */
     @GetMapping("/admin/chaos")
     String page(Model model) {
-        model.addAttribute("chaos", chaos.get());
-        List<Map<String, Object>> recent = jdbc.sql("""
-                select d.payment_id, d.event_id, d.status, d.attempt, d.next_attempt_at, d.last_error, p.status as payment_status
-                from webhook_delivery d join payment p on p.id = d.payment_id order by d.created_at desc limit 30""").query().listOfRows();
-        model.addAttribute("deliveries", recent);
+        model.addAttribute("host", host);
+        model.addAttribute("platformUrl", platformUrl);
         return "chaos";
     }
 }

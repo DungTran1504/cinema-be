@@ -1,0 +1,35 @@
+/* Đợt 5 — platform-admin: dùng chung bố cục admin.css, đổi màu chủ đạo sang tím của nền tảng
+   (suy ra bằng deriveBrand('#6550d8')) để không nhầm với trang quản trị của một rạp. */
+.pf { --brand: #6550d8; --brand-hover: #5840c7; --on-brand: #ffffff; --brand-soft: #eeeeff; --brand-ink: #6550d8; --focus-ring: 0 0 0 2px #f4f5f8, 0 0 0 4px #6550d8; }
+.pf-logo { display: grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: 10px; background: var(--ink); color: var(--surface-raised); font-weight: 800; font-size: 14px; }
+.pf-tenant { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: 8px; color: #fff; font-weight: 800; font-size: 12px; }
+.pf-secret { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 6px 0 14px; border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--surface-sunken); font-family: var(--font-mono); font-size: 14px; }
+.pf-secret span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Trang nút vặn sự cố: công cụ kỹ thuật, nền tối, chữ đơn cách cho số liệu */
+.kx { min-height: var(--kx-h, 900px); background: var(--surface); color: var(--ink); font-family: var(--font-sans); font-size: 14px; line-height: 20px; }
+.kx *, .kx *::before, .kx *::after { box-sizing: border-box; }
+.kx-top { display: flex; align-items: center; gap: 12px; height: 60px; padding: 0 32px; border-bottom: 1px solid var(--line); background: var(--surface-raised); }
+.kx-page { display: flex; flex-direction: column; gap: 20px; max-width: 1376px; margin: 0 auto; padding: 24px 32px 40px; }
+.kx-alarm { display: flex; align-items: center; gap: 14px; padding: 14px 18px; border-radius: var(--radius-md); background: var(--warning); color: var(--on-warning);
+  background-image: repeating-linear-gradient(135deg, rgba(0, 0, 0, 0.08) 0 12px, transparent 12px 24px); font-weight: 600; }
+.kx-alarm b { font-weight: 800; }
+.kx-calm { display: flex; align-items: center; gap: 12px; padding: 14px 18px; border-radius: var(--radius-md); border: 1px solid var(--line); background: var(--surface-raised); color: var(--ink-muted); }
+.kx-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.kx-knob { display: flex; flex-direction: column; gap: 12px; padding: 18px; border-radius: var(--radius-lg); border: 1px solid var(--line); background: var(--surface-raised); }
+.kx-knob.is-on { border-color: var(--warning); box-shadow: inset 0 0 0 1px var(--warning); }
+.kx-knob h2 { margin: 0; font-size: 15px; line-height: 20px; font-weight: 700; flex: 1; }
+.kx-val { font: 700 26px/32px var(--font-mono); font-variant-numeric: tabular-nums; }
+.kx-range { width: 100%; accent-color: var(--warning); height: 28px; margin: 0; }
+.kx-range:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: 6px; }
+.kx-scale { display: flex; justify-content: space-between; font: 500 12px/16px var(--font-mono); color: var(--ink-subtle); }
+.kx-step { display: inline-flex; align-items: center; border: 1px solid var(--line-strong); border-radius: var(--radius-md); overflow: hidden; }
+.kx-step button { width: 44px; height: 40px; border: 0; background: var(--surface-sunken); color: var(--ink); cursor: pointer; display: grid; place-items: center; }
+.kx-step button:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.kx-step span { min-width: 64px; text-align: center; font: 700 18px/40px var(--font-mono); }
+.kx-mono { font-family: var(--font-mono); font-size: 13px; }
+.kx-tries { display: flex; flex-wrap: wrap; gap: 6px; }
+.kx-try { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px; border-radius: 6px; font: 600 12px/1 var(--font-mono); background: var(--surface-sunken); color: var(--ink); border: 1px solid var(--line); }
+.kx-try.is-ok { background: var(--success-soft); border-color: transparent; }
+.kx-try.is-bad { background: var(--danger-soft); border-color: transparent; }
+.kx-try.is-dup { background: var(--warning-soft); border-color: transparent; }
