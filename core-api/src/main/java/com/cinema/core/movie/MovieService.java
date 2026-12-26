@@ -130,22 +130,28 @@ public class MovieService {
             return;
         }
         UUID tenant = TenantContext.require();
+        boolean enabled = sellsOnline(after);
         try {
-            bookingSync.setOnlineSales(tenant, showtimes, sellsOnline(after));
+            bookingSync.setOnlineSales(tenant, showtimes, enabled);
         } catch (ApiException e) {
+            if (sellsOnline(before) == enabled) {
+                // Cờ không đổi: booking hỏng thì vẫn cho sửa tên, poster.
+                log.warn("Chưa đồng bộ lại được cờ bán online={} của phim {}: {}", enabled, id, e.getCode());
+                return;
+            }
             // 5xx là không rõ booking đã đổi chưa: trả cờ cũ, kẻo phim không đổi mà khách lại không mua được.
             if (e.getStatus().is5xxServerError()) {
-                putBack(tenant, showtimes, sellsOnline(before));
+                putBack(id, tenant, showtimes, !enabled);
             }
             throw new ApiException(HttpStatus.BAD_GATEWAY, "SYNC_FAILED", "Không đồng bộ được với dịch vụ khác");
         }
     }
 
-    private void putBack(UUID tenant, List<UUID> showtimes, boolean enabled) {
+    private void putBack(UUID id, UUID tenant, List<UUID> showtimes, boolean enabled) {
         try {
             bookingSync.setOnlineSales(tenant, showtimes, enabled);
         } catch (ApiException e) {
-            log.warn("Chưa trả được cờ bán online={} cho các suất {}: {}", enabled, showtimes, e.getCode());
+            log.error("Chưa trả được cờ bán online={} của phim {}, cần lưu lại phim: {}", enabled, id, e.getCode());
         }
     }
 

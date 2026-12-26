@@ -166,6 +166,29 @@ class StoppedMovieSalesTest extends CoreTestBase {
         assertThat(storedMovie().path("status").asString()).isEqualTo("NOW_SHOWING");
     }
 
+    /** Người khác vừa sửa phim: từ chối mà vẫn gọi booking thì phim đang chiếu lại không bán online được. */
+    @Test
+    void staleVersionDoesNotCallBooking() {
+        opened("14:00");
+        saved("NOW_SHOWING");
+        bookingSync.onlineSales().clear();
+        assertThat(save("STOPPED", 0).code()).isEqualTo("MOVIE_CHANGED");
+        assertThat(bookingSync.onlineSales()).isEmpty();
+    }
+
+    /** Sửa tên, poster không được phụ thuộc booking còn sống hay không. */
+    @Test
+    void bookingFailureDoesNotBlockEditKeepingOnlineSales() {
+        UUID show = opened("14:00");
+        bookingSync.loseOnlineSalesReplies(1);
+        assertThat(save("NOW_SHOWING", null).status()).isEqualTo(200);
+        assertThat(save("COMING_SOON", null).status()).isEqualTo(200);
+        assertThat(bookingSync.onlineSales()).containsExactly(call(true, show), call(true, show));
+        bookingSync.onlineSalesReturns("NOT_FOUND");
+        assertThat(save("NOW_SHOWING", null).status()).isEqualTo(200);
+        assertThat(storedMovie().path("status").asString()).isEqualTo("NOW_SHOWING");
+    }
+
     @Test
     void flagPutBackIsTheOneReadUnderLock() throws Exception {
         UUID show = opened("14:00");
