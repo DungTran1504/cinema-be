@@ -114,11 +114,7 @@ public class WebhookService {
             return OrderFinalizer.Outcome.UNKNOWN_ORDER.name();
         }
         String result = finalizer.applyPayment(orderId, p.status(), p.amount()).name();
-        // Sự kiện cũ (FAILED tới sau SUCCESS) không ghi đè; chỉ SUCCESS được thay FAILED/CANCELLED.
-        jdbc.sql("""
-                        update payment set status = ? where provider_payment_id = ?
-                          and (status = 'PENDING' or (? = 'SUCCESS' and status in ('FAILED', 'CANCELLED')))""")
-                .params(p.status(), p.paymentId(), p.status()).update();
+        finalizer.recordPayment(p.paymentId(), p.status());
         jdbc.sql("update payment_event set result = ? where event_id = ?").params(result, p.eventId()).update();
         return result;
     }

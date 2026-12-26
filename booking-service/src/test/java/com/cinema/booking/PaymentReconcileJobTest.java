@@ -10,6 +10,8 @@ import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 
 class PaymentReconcileJobTest extends BookingTestBase {
@@ -49,6 +51,29 @@ class PaymentReconcileJobTest extends BookingTestBase {
         reconcileJob.run();
         assertThat(orderStatus()).isEqualTo("EXPIRED");
         assertThat(statusOf(st.showtimeId(), st.seat(1))).isEqualTo("AVAILABLE");
+    }
+
+    private String paymentStatus() {
+        return OwnerSql.string("select status from payment where provider_payment_id = ?", o.text("paymentId"));
+    }
+
+    /** Trang nền tảng đếm thanh toán lỗi từ bảng payment: webhook mất thì đối soát phải ghi thay. */
+    @ParameterizedTest
+    @CsvSource({"SUCCESS,PAID", "FAILED,EXPIRED", "CANCELLED,EXPIRED"})
+    void lostWebhookResultIsRecordedOnPayment(String atGateway, String order) {
+        gateway.setStatus(o.text("paymentId"), atGateway);
+        clock.advance(18, ChronoUnit.MINUTES);
+        reconcileJob.run();
+        assertThat(paymentStatus()).isEqualTo(atGateway);
+        assertThat(orderStatus()).isEqualTo(order);
+    }
+
+    @Test
+    void unpaidPaymentStaysPending() {
+        clock.advance(18, ChronoUnit.MINUTES);
+        reconcileJob.run();
+        assertThat(orderStatus()).isEqualTo("EXPIRED");
+        assertThat(paymentStatus()).isEqualTo("PENDING");
     }
 
     @Test
