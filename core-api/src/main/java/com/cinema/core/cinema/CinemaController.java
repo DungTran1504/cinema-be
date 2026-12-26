@@ -23,18 +23,18 @@ class CinemaController {
     }
 
     @GetMapping("/cinemas")
-    List<CinemaView> list() {
+    List<AdminCinemaView> list() {
         return cinemas.cinemas();
     }
 
     @PostMapping("/cinemas")
     @ResponseStatus(HttpStatus.CREATED)
-    CinemaView create(@RequestBody CinemaService.CinemaRequest r) {
+    AdminCinemaView create(@RequestBody CinemaService.CinemaRequest r) {
         return cinemas.createCinema(r);
     }
 
     @PutMapping("/cinemas/{id}")
-    CinemaView update(@PathVariable UUID id, @RequestBody CinemaService.CinemaRequest r) {
+    AdminCinemaView update(@PathVariable UUID id, @RequestBody CinemaService.CinemaRequest r) {
         return cinemas.updateCinema(id, r);
     }
 

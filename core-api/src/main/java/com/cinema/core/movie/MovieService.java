@@ -1,10 +1,17 @@
 package com.cinema.core.movie;
 
+import com.cinema.common.db.Sql;
 import com.cinema.common.tenant.TenantContext;
+import com.cinema.common.time.CinemaTime;
 import com.cinema.common.web.ApiException;
 import com.cinema.core.security.Access;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Clock;
+import java.time.DayOfWeek;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.temporal.TemporalAdjusters;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -20,15 +27,37 @@ import org.springframework.transaction.annotation.Transactional;
 public class MovieService {
 
     private final JdbcClient jdbc;
+    private final Clock clock;
 
-    public MovieService(JdbcClient jdbc) {
+    public MovieService(JdbcClient jdbc, Clock clock) {
         this.jdbc = jdbc;
+        this.clock = clock;
     }
 
     @Transactional(readOnly = true)
     public List<MovieView> list(String status) {
         Access.requireAny(Access.STAFF);
         return query(status);
+    }
+
+    /** Số suất theo phim ở mọi cụm của rạp; tuần tính từ thứ Hai, giờ Việt Nam. */
+    @Transactional(readOnly = true)
+    public List<MovieStats> stats() {
+        Access.requireAny(Access.MANAGERS);
+        Instant now = clock.instant();
+        LocalDate monday = CinemaTime.businessDate(now).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+        var from = Sql.ts(CinemaTime.startOfDay(monday));
+        var to = Sql.ts(CinemaTime.startOfDay(monday.plusWeeks(1)));
+        // Đọc lùi thêm một ngày: suất khuya Chủ Nhật còn bán 15 phút sau giờ chiếu, có thể lấn sang thứ Hai.
+        return jdbc.sql("""
+                select movie_id, count(*) filter (where starts_at >= ? and starts_at < ?) as week_shows,
+                       count(*) filter (where starts_at > ?) as upcoming_shows,
+                       count(*) filter (where status = 'ON_SALE' and sales_close_at > ?) as on_sale_shows
+                from showtime where status <> 'CANCELLED' and starts_at >= ? group by movie_id""")
+                .params(from, to, Sql.ts(now), Sql.ts(now), Sql.ts(CinemaTime.startOfDay(monday.minusDays(1))))
+                .query((rs, i) -> new MovieStats(rs.getObject("movie_id", UUID.class), rs.getLong("week_shows"),
+                        rs.getLong("upcoming_shows"), rs.getLong("on_sale_shows")))
+                .list();
     }
 
     @Transactional(readOnly = true)
@@ -63,13 +92,17 @@ public class MovieService {
         Access.requireAny(Access.MANAGERS);
         find(id).orElseThrow(Access::notFound);
         validate(r);
-        jdbc.sql("""
+        int updated = jdbc.sql("""
                 update movie set title = ?, duration_minutes = ?, age_rating = ?, genres = ?, language = ?, description = ?,
-                                 director = ?, cast_names = ?, poster_url = ?, release_date = ?, status = ?
-                where id = ?""")
+                                 director = ?, cast_names = ?, poster_url = ?, release_date = ?, status = ?,
+                                 version = version + 1
+                where id = ? and (cast(? as int) is null or version = ?)""")
                 .params(r.title(), r.durationMinutes(), r.ageRating(), genres(r), r.language(), r.description(), r.director(),
-                        r.castNames(), r.posterUrl(), r.releaseDate(), status(r), id)
+                        r.castNames(), r.posterUrl(), r.releaseDate(), status(r), id, r.version(), r.version())
                 .update();
+        if (updated == 0) {
+            throw new ApiException(HttpStatus.CONFLICT, "MOVIE_CHANGED", "Phim này vừa được người khác sửa");
+        }
         return find(id).orElseThrow();
     }
 
@@ -90,7 +123,7 @@ public class MovieService {
         return new MovieView(rs.getObject("id", UUID.class), rs.getString("title"), rs.getInt("duration_minutes"),
                 rs.getString("age_rating"), Arrays.asList((String[]) rs.getArray("genres").getArray()), rs.getString("language"),
                 rs.getString("description"), rs.getString("director"), rs.getString("cast_names"), rs.getString("poster_url"),
-                date == null ? null : date.toLocalDate(), rs.getString("status"));
+                date == null ? null : date.toLocalDate(), rs.getString("status"), rs.getInt("version"));
     }
 
     private static String[] genres(MovieRequest r) {
