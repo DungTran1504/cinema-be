@@ -219,7 +219,8 @@ public class HoldService {
         if (!tenant.onlineSalesEnabled() && owner instanceof HoldOwner.Online) {
             throw onlineSalesPaused();
         }
-        if (!"ON_SALE".equals(locked.salesStatus()) || !now.isBefore(locked.salesCloseAt())) {
+        if (!"ON_SALE".equals(locked.salesStatus()) || !now.isBefore(locked.salesCloseAt())
+                || (!locked.onlineSales() && owner instanceof HoldOwner.Online)) {
             count("closed");
             throw new ApiException(HttpStatus.CONFLICT, "SALES_CLOSED", "Suất chiếu đã ngừng bán");
         }
