@@ -197,6 +197,24 @@ class LockedTenantApiTest extends CoreTestBase {
         assertThat(bookingSync.last().status()).isEqualTo(TenantStatus.LOCKED);
     }
 
+    /** core hoàn lại vì không thấy phản hồi, nhưng booking đã nhận: phải đẩy lại bản cũ, nếu không trang ghi đang bán mà không bán được. */
+    @ParameterizedTest
+    @ValueSource(strings = {"LOCKED", "ACTIVE"})
+    void lostReplyLeavesBothSidesOnOldStatus(String wanted) {
+        String old = wanted.equals("LOCKED") ? "ACTIVE" : "LOCKED";
+        setStatus(old);
+        bookingSync.loseNextReply();
+
+        var r = setStatus(wanted);
+
+        assertThat(r.status()).isEqualTo(502);
+        assertThat(r.code()).isEqualTo("SYNC_FAILED");
+        assertThat(OwnerSql.string("select status from core.tenant where id = ?", tenant.id())).isEqualTo(old);
+        assertThat(bookingSync.last().status()).isEqualTo(TenantStatus.valueOf(old));
+        assertThat(setStatus(wanted).status()).isEqualTo(200);
+        assertThat(bookingSync.last().status()).isEqualTo(TenantStatus.valueOf(wanted));
+    }
+
     /** Khóa rạp chen vào lúc {@code push} đã đọc trạng thái mà chưa đẩy sang booking. */
     private void lockDuring(Callable<TestResponse> push) throws Exception {
         var locking = new AtomicReference<Future<TestResponse>>();

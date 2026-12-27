@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
@@ -25,7 +26,7 @@ class HttpPaymockSyncTest {
         });
         server.start();
         try {
-            var stats = new HttpPaymockSync("http://127.0.0.1:" + server.getAddress().getPort(), "token").stats();
+            var stats = new HttpPaymockSync("http://127.0.0.1:" + server.getAddress().getPort(), "token", Clock.systemUTC()).stats();
             assertThat(request).hasValue("GET /internal/stats token");
             assertThat(stats).isEqualTo(new PaymockStats(null, false, Map.of("M12345678", new PaymockStats.Webhooks(5, 6))));
         } finally {

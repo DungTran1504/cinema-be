@@ -96,8 +96,7 @@ public class TenantService {
     }
 
     public TenantView update(UUID id, UpdateTenantRequest r) {
-        tx.executeWithoutResult(s -> {
-            lock(id);
+        tx.executeWithoutResult(s -> change(id, () -> {
             if (r.name() != null) {
                 jdbc.sql("update tenant set name = ? where id = ?").params(r.name(), id).update();
             }
@@ -110,8 +109,7 @@ public class TenantService {
             if (r.logoUrl() != null) {
                 jdbc.sql("update tenant set logo_url = ? where id = ?").params(r.logoUrl(), id).update();
             }
-            bookingSync.upsertTenant(payload(id));
-        });
+        }));
         if (r.status() != null) {
             log.info("Đổi trạng thái rạp: người làm {}, rạp {}, trạng thái mới {}", CinemaPrincipal.current().userId(), id, r.status());
         }
@@ -161,7 +159,7 @@ public class TenantService {
         try {
             push.run();
         } catch (RuntimeException e) {
-            log.error("{} có thể còn giữ khóa mới của rạp {}, cần đồng bộ lại: {}", service, id, e.toString());
+            log.error("{} có thể đang giữ bản khác core-api của rạp {}, cần đồng bộ lại: {}", service, id, e.toString());
         }
     }
 
@@ -204,11 +202,21 @@ public class TenantService {
         }
     }
 
-    /** Đẩy cấu hình rạp (trạng thái, thời gian giữ ghế, merchant) sang booking-service, trong giao dịch của bên gọi. */
+    /**
+     * Ghi cấu hình rạp rồi đẩy sang booking-service, trong giao dịch của bên gọi. Đẩy lỗi thì đẩy lại bản cũ: có thể booking đã
+     * nhận mà chỉ mất phản hồi, trong khi core sắp hoàn lại.
+     */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void syncTenant(UUID id) {
+    public void change(UUID id, Runnable write) {
         lock(id);
-        bookingSync.upsertTenant(payload(id));
+        TenantSyncPayload old = payload(id);
+        write.run();
+        try {
+            bookingSync.upsertTenant(payload(id));
+        } catch (RuntimeException e) {
+            pushQuietly(id, "booking-service", () -> bookingSync.upsertTenant(old));
+            throw e;
+        }
     }
 
     /**

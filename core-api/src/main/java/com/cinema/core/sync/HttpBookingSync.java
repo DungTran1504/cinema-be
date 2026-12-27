@@ -19,7 +19,7 @@ class HttpBookingSync implements BookingSync {
     private final Clock clock;
 
     HttpBookingSync(@Value("${cinema.booking.base-url}") String baseUrl, @Value("${cinema.internal-token}") String token, Clock clock) {
-        this.client = InternalHttp.client(baseUrl, token);
+        this.client = InternalHttp.client(baseUrl, token, clock);
         this.clock = clock;
     }
 

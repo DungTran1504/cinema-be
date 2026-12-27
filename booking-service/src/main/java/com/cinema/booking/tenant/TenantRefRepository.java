@@ -2,8 +2,11 @@ package com.cinema.booking.tenant;
 
 import com.cinema.common.tenant.TenantStatus;
 import com.cinema.common.web.ApiException;
+import com.cinema.common.web.SentAt;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Clock;
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -16,14 +19,17 @@ import org.springframework.transaction.annotation.Transactional;
 public class TenantRefRepository {
 
     private final JdbcClient jdbc;
+    private final Clock clock;
 
-    public TenantRefRepository(JdbcClient jdbc) {
+    public TenantRefRepository(JdbcClient jdbc, Clock clock) {
         this.jdbc = jdbc;
+        this.clock = clock;
     }
 
     /** core-api giữ tên miền con duy nhất, nên dòng khác id mang cùng tên là của lần tạo rạp đã bị bỏ: nhả tên cho rạp này. */
     @Transactional
-    public void upsert(TenantSyncPayload p) {
+    public void upsert(TenantSyncPayload p, Instant sentAt) {
+        SentAt.requireFresh(sentAt, clock);
         // id dài hơn 32 ký tự nên không trùng tên miền con nào.
         jdbc.sql("update tenant_ref set slug = id::text where slug = ? and id <> ?").params(p.slug(), p.id()).update();
         jdbc.sql("""

@@ -42,6 +42,21 @@ class SettingsApiTest extends CoreTestBase {
     }
 
     @Test
+    void lostReplyLeavesBothSidesOnOldSettings() {
+        var auth = TestHttp.bearer(tenant.ownerToken());
+        bookingSync.loseNextReply();
+        var r = http.put("/api/v1/core/admin/settings", Map.of("holdMinutes", 15, "maxSeatsPerHold", 4, "onlineSalesEnabled", false), auth);
+        assertThat(r.status()).isEqualTo(502);
+        assertThat(r.code()).isEqualTo("SYNC_FAILED");
+        var saved = http.get("/api/v1/core/admin/settings", auth).body();
+        assertThat(saved.path("holdMinutes").asInt()).isEqualTo(10);
+        assertThat(saved.path("onlineSalesEnabled").asBoolean()).isTrue();
+        assertThat(bookingSync.last().holdMinutes()).isEqualTo(10);
+        assertThat(bookingSync.last().maxSeatsPerHold()).isEqualTo(8);
+        assertThat(bookingSync.last().onlineSalesEnabled()).isTrue();
+    }
+
+    @Test
     void onlineSalesFlagSavedSyncedAndPublic() {
         var auth = TestHttp.bearer(tenant.ownerToken());
         assertThat(http.get("/api/v1/core/admin/settings", auth).body().path("onlineSalesEnabled").asBoolean()).isTrue();

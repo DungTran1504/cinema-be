@@ -1,8 +1,12 @@
 package com.cinema.paymock.merchant;
 
+import com.cinema.common.web.SentAt;
+import java.time.Clock;
+import java.time.Instant;
 import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 public class MerchantRepository {
@@ -11,12 +15,16 @@ public class MerchantRepository {
     }
 
     private final JdbcClient jdbc;
+    private final Clock clock;
 
-    public MerchantRepository(JdbcClient jdbc) {
+    public MerchantRepository(JdbcClient jdbc, Clock clock) {
         this.jdbc = jdbc;
+        this.clock = clock;
     }
 
-    public void upsert(String code, String name, String secret) {
+    @Transactional
+    public void upsert(String code, String name, String secret, Instant sentAt) {
+        SentAt.requireFresh(sentAt, clock);
         jdbc.sql("""
                 insert into merchant (code, name, secret) values (?, ?, ?)
                 on conflict (code) do update set name = excluded.name, secret = excluded.secret""")
