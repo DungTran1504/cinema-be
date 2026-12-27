@@ -21,7 +21,7 @@ public class FakePaymentGateway implements PaymentGateway {
     private final List<String> refunds = new CopyOnWriteArrayList<>();
     private final List<PaymentRequest> requests = new CopyOnWriteArrayList<>();
     private volatile boolean failNext;
-    private volatile boolean failRefundOnce;
+    private volatile String failRefundOnce;
     private volatile boolean failCancelOnce;
     private final List<String> cancels = new CopyOnWriteArrayList<>();
     private volatile boolean loseRefundResponseOnce;
@@ -39,7 +39,7 @@ public class FakePaymentGateway implements PaymentGateway {
         refunds.clear();
         requests.clear();
         failNext = false;
-        failRefundOnce = false;
+        failRefundOnce = null;
         failCancelOnce = false;
         cancels.clear();
         loseRefundResponseOnce = false;
@@ -91,8 +91,9 @@ public class FakePaymentGateway implements PaymentGateway {
         failNext = true;
     }
 
-    public void failRefundOnce() {
-        failRefundOnce = true;
+    /** Lần hoàn kế tiếp của riêng giao dịch này lỗi: job quét cả đơn nợ tiền mà lớp test khác để lại, thứ tự ngẫu nhiên. */
+    public void failRefundOnce(String paymentId) {
+        failRefundOnce = paymentId;
     }
 
     public void failCancelOnce() {
@@ -176,8 +177,8 @@ public class FakePaymentGateway implements PaymentGateway {
         if (down || paymentId.equals(rejected)) {
             throw unavailable();
         }
-        if (failRefundOnce) {
-            failRefundOnce = false;
+        if (paymentId.equals(failRefundOnce)) {
+            failRefundOnce = null;
             throw new ApiException(HttpStatus.BAD_GATEWAY, "PAYMENT_GATEWAY_UNAVAILABLE", "Cổng thanh toán không phản hồi");
         }
         if ("REFUNDED".equals(statuses.get(paymentId))) {
