@@ -104,7 +104,7 @@ class PaymentReconcileJobTest extends BookingTestBase {
     @Test
     void refundRetriedForPaidNoSeat() {
         OwnerSql.update("update orders set status = 'PAID_NO_SEAT' where id = ?", UUID.fromString(o.text("id")));
-        gateway.failRefundOnce();
+        gateway.failRefundOnce(o.text("paymentId"));
         reconcileJob.run();
         assertThat(orderStatus()).isEqualTo("PAID_NO_SEAT");
         reconcileJob.run();

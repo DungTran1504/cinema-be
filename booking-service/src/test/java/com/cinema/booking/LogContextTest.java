@@ -66,7 +66,7 @@ class LogContextTest extends BookingTestBase {
         var o = createOrder(t, h);
         OwnerSql.update("update orders set status = 'PAID_NO_SEAT' where id = ?", UUID.fromString(o.text("id")));
         capture(WebhookService.class);
-        gateway.failRefundOnce();
+        gateway.failRefundOnce(o.text("paymentId"));
         reconcileJob.run();
         var mdc = mdcOfLastWarn(WebhookService.class);
         assertThat(mdc).containsEntry("tenant", t.id().toString()).containsEntry("orderId", o.text("id"));
