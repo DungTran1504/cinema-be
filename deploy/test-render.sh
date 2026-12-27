@@ -71,4 +71,8 @@ else
   # Không có file thì không kiểm được: báo bỏ qua thay vì OK rỗng.
   echo "BỎ QUA không bản render nào chứa giá trị bí mật (thiếu $SECRETS)"
 fi
+# Điền miền nửa chừng: host đúng nhưng return URL, ingress khác còn DOMAIN thì lên cụm mới vỡ.
+if [ $ENV = gcp ] && [ "$DOM" != DOMAIN ]; then
+  check "gcp: đã điền miền thì không file values nào còn DOMAIN" '! grep -rq DOMAIN "$D/values/gcp"'
+fi
 exit $fail

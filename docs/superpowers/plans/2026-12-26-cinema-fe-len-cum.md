@@ -29,7 +29,7 @@
 Vì vậy phần "nâng cấp có dữ liệu cũ" chỉ xảy ra trên k3d. Trên GCP, mọi migration chạy trên bảng trống, không khóa ai.
 
 **Cập nhật 27/12, sau khi bước 7 merge** (cinema-be `1fb46d4`, cinema-fe `7188cc9`, cinema-infra `f657c4c`):
-- Bước 7 đã mở `/assets` cho `payment-mock`, thêm công tắc `chaos-enabled`, viết phần Access của `/admin` (`CLOUDFLARE.md` mục 4) và mục `Trước khi bán` (`RUNBOOK.md` mục 5). Task 5, 6 chỉ làm phần còn thiếu.
+- Bước 7 đã mở `/assets` cho `payment-mock`, thêm công tắc `chaos-enabled`, viết phần Access của `/admin` (`CLOUDFLARE.md` mục 4) và mục `Trước khi bán` (`RUNBOOK.md` mục 6). Task 5, 6 chỉ làm phần còn thiếu.
 - Thứ tự backend đổi theo mô tả cinema-be#36: `booking-service` → `payment-mock` → `core-api`.
 - `booking-service` và `payment-mock` từ chối lời gọi nội bộ cũ hơn 4 giây (503 `CALL_EXPIRED`). Đồng hồ các nút lệch nhau quá 4 giây là không tạo, không khóa được rạp. Task 6 thêm phép kiểm đồng hồ.
 

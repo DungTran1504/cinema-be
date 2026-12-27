@@ -37,7 +37,10 @@ open_tunnel() {
 call() {
   local reply code
   [ -z "$tunnel" ] || open_tunnel
-  reply=$(curl -sS --max-time 30 -w '\n%{http_code}' -u "$PAYMOCK_ADMIN_USER:$PAYMOCK_ADMIN_PASSWORD" "$@" "$URL") || fail "không gọi được"
+  # Tài khoản đưa qua stdin (-K -) để không hiện trong danh sách tiến trình; file cấu hình curl cần thoát \ và ".
+  local account="$PAYMOCK_ADMIN_USER:$PAYMOCK_ADMIN_PASSWORD"
+  account=${account//\\/\\\\}; account=${account//\"/\\\"}
+  reply=$(printf 'user = "%s"\n' "$account" | curl -sS --max-time 30 -w '\n%{http_code}' -K - "$@" "$URL") || fail "không gọi được"
   code=${reply##*$'\n'}; reply=${reply%$'\n'*}
   case $code in
     2??) ;;

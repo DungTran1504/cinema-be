@@ -59,7 +59,7 @@ Test dùng Testcontainers (Postgres 17 + Redis 8), cần Docker.
 - `deploy/deploy.sh <service> <tag> <env>` — `helm upgrade` một service (CI và máy local dùng chung; hỏng thì tự quay về bản trước).
 - `deploy/dev-deploy.sh` — build image local, import vào k3d, deploy cả 4 service. Cụm và hạ tầng dữ liệu dựng bằng repo `cinema-infra`.
 - `deploy/test-render.sh` — kiểm bản render (HPA, số bản, ingress, không lộ bí mật).
-- `deploy/smoke-k3d.sh` — chạy `scripts/smoke.sh` qua ingress k3d.
+- `deploy/smoke-cluster.sh k3d|gcp` — chạy `scripts/smoke.sh` qua ingress của cụm (`deploy/smoke-k3d.sh` là lối tắt); gcp kiểm xong thì khóa rạp thử.
 - CI: `.github/workflows/ci.yml` tự chạy cho PR và mỗi lần merge vào `main` (lint → test → image GHCR → `ci-ok`).
 - Deploy bấm tay: Actions → **deploy** → Run workflow → chọn môi trường (`gcp`/`k3d`), tick service, để trống tag = image mới nhất (điền tag cũ = quay về). Job chạy trên runner tự host nhãn `cinema-<env>`.
 - Quy trình: code trên nhánh → PR → CI xanh + duyệt → merge vào `main` (không push thẳng `main`).

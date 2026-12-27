@@ -4,14 +4,18 @@ set -u
 DIR=$(cd "$(dirname "$0")" && pwd)
 TMP=$(mktemp -d); trap '{ kill $SERVER; wait $SERVER; } 2>/dev/null; rm -rf "$TMP"' EXIT
 cat > "$TMP/server.py" <<'PY'
-import http.server, sys
+import base64, http.server, sys
 CONFIG = b'{"webhookDelayMs":0,"failureRatePct":0,"duplicateCount":0,"dropWebhook":false,"outOfOrder":false,"badSignature":false}'
 REPLIES = {'ok': (200, CONFIG), 'access': (302, b''), 'html': (200, b'<html>Dang nhap</html>'), 'empty': (200, b''),
-           'other': (200, b'{"status":"UP"}'), 'denied': (401, CONFIG)}
+           'other': (200, b'{"status":"UP"}'), 'denied': (401, CONFIG), 'auth': (200, CONFIG)}
+# 'auth' chỉ nhận đúng tài khoản có dấu nháy và gạch chéo.
+WANT = 'Basic ' + base64.b64encode(b'u:mk"a\\b c').decode()
 class Handler(http.server.BaseHTTPRequestHandler):
     def reply(self):
         self.rfile.read(int(self.headers.get('Content-Length') or 0))
         code, body = REPLIES[self.path.split('/')[1]]
+        if self.path.split('/')[1] == 'auth' and self.headers.get('Authorization') != WANT:
+            code = 401
         self.send_response(code)
         if code == 302:
             self.send_header('Location', 'https://dang-nhap.example/?token=bi-mat')
@@ -49,6 +53,9 @@ for args in 'get' 'reset' 'set {"dropWebhook":true}'; do
     check "$args, cổng '$gate' ⇒ không lộ mật khẩu, địa chỉ đăng nhập" '! grep -q "mat-khau-thu\|bi-mat" "$TMP/out" "$TMP/err"'
   done
 done
+PAY="$GATE/auth" PLATFORM_ADMIN_EMAIL=a PLATFORM_ADMIN_PASSWORD=p PAYMOCK_ADMIN_USER=u PAYMOCK_ADMIN_PASSWORD='mk"a\b c' \
+  "$CHAOS" reset > "$TMP/out" 2> "$TMP/err"; rc=$?
+check "curl thật gửi đúng tài khoản có dấu nháy, gạch chéo" '[ $rc = 0 ]'
 run access "$CHAOS" get
 check "302 ⇒ câu báo có mã 302" 'grep -q 302 "$TMP/err"'
 GOOD=$GATE; GATE=http://127.0.0.1:1
@@ -64,11 +71,15 @@ printf '#!/bin/sh\nexit 1\n' > "$TMP/bin/kubectl"
 chmod +x "$TMP/bin/"*
 run access env PATH="$TMP/bin:$PATH" "$TMP/be/experiments/run-e7.sh"
 check "E7 dừng ở pha đầu khi không đặt được sự cố" '[ $rc != 0 ] && [ ! -e "$TMP/k6" ] && ! grep -q "E7 PASS" "$TMP/out"'
+check "E7 thoát mà không tắt được sự cố ⇒ báo ra stderr kèm lệnh tắt tay" 'grep -q "CHƯA tắt được sự cố ở cổng thanh toán" "$TMP/err" && grep -q "TARGET=k3d chaos.sh reset" "$TMP/err"'
+run ok env PATH="$TMP/bin:$PATH" "$TMP/be/experiments/run-e7.sh"
+check "E7 đỏ giữa chừng nhưng tắt được sự cố ⇒ không báo" '[ $rc != 0 ] && [ -e "$TMP/k6" ] && ! grep -q "CHƯA tắt được" "$TMP/err"'
 # Đường vào theo TARGET: curl, kubectl giả ghi lại lời gọi.
 mkdir -p "$TMP/fake"
 cat > "$TMP/fake/curl" <<'STUB'
 #!/bin/sh
 echo "$@" >> "$CURL_LOG"
+cat >> "$CURL_LOG.stdin"
 [ -z "${FAKE_CURL_FAIL:-}" ] || exit 7
 printf '{"webhookDelayMs":0}\n200'
 STUB
@@ -87,9 +98,9 @@ chmod +x "$TMP/fake/"*
 export CURL_LOG="$TMP/curl.log" KUBECTL_LOG="$TMP/kubectl.log" KUBECTL_PID="$TMP/kubectl.pid"
 # via [biến=giá trị…] <chaos.sh…>: như run, nhưng PAY để người gọi quyết.
 via() {
-  rm -f "$CURL_LOG" "$KUBECTL_LOG" "$KUBECTL_PID"
+  rm -f "$CURL_LOG" "$CURL_LOG.stdin" "$KUBECTL_LOG" "$KUBECTL_PID"
   env -u PAY -u TARGET -u KUBE_CONTEXT PATH="$TMP/fake:$PATH" DOMAIN=example.vn PLATFORM_ADMIN_EMAIL=a PLATFORM_ADMIN_PASSWORD=p \
-    PAYMOCK_ADMIN_USER=u PAYMOCK_ADMIN_PASSWORD=mat-khau-thu "$@" > "$TMP/out" 2> "$TMP/err"; rc=$?
+    PAYMOCK_ADMIN_USER=u PAYMOCK_ADMIN_PASSWORD=mat-khau-thu "$@" > "$TMP/out" 2> "$TMP/err" < /dev/null; rc=$?
 }
 called() { grep -q -- "$1" "$CURL_LOG" 2>/dev/null; }
 # Đường nối đã mở và tiến trình của nó không còn sống.
@@ -114,5 +125,6 @@ check "gcp, chỉ nghe được ::1 (không phải địa chỉ sẽ gọi) ⇒ 
 via TARGET=gcp PAY=http://pay.rieng:9000 "$CHAOS" reset
 check "gcp có PAY đặt sẵn ⇒ gọi đúng PAY, không mở đường nối" '[ $rc = 0 ] && called "http://pay.rieng:9000/admin/api/chaos" && [ ! -e "$KUBECTL_LOG" ]'
 via "$CHAOS" reset
+check "tài khoản nút vặn đi qua stdin, không nằm trên dòng lệnh curl" '! grep -q mat-khau-thu "$CURL_LOG" && grep -q mat-khau-thu "$CURL_LOG.stdin"'
 check "k3d ⇒ gọi pay.cinema.localhost:8088, không mở đường nối" '[ $rc = 0 ] && called "http://pay.cinema.localhost:8088/admin/api/chaos" && [ ! -e "$KUBECTL_LOG" ]'
 exit $fail
