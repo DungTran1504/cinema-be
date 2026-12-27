@@ -47,7 +47,7 @@ Sau mỗi lần 60 giây: 0 lỗi, 0 dòng log `ERROR`. Lượt chậm nhất 28
 - `booking-service` về `4419d8a692fd` trên DB đã có V9: chạy được, Flyway báo DB mới hơn và bỏ qua. Đưa lại bản mới, rồi thử tag không tồn tại: Helm tự quay về. Cả ba lượt: 0 lỗi trên 987 lượt gọi.
 - `booking-web` đổi qua lại hai bản, và tag không tồn tại: tự quay về, trang vẫn chạy.
 
-**Step 9 — sức chứa (đạt).** Pod giao diện dùng 2–4 Mi RAM.
+**Step 9 — sức chứa (đạt).** Pod giao diện dùng 2 Mi RAM mỗi pod.
 
 ### Lỗi tìm ra
 
