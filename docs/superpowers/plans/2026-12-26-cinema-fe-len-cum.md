@@ -82,9 +82,9 @@ Phần A nên xong trước **05/01**; A1 và A3 có thể mất vài ngày ch�
 | A1 | Xem số dư, ngày hết tín dụng; hạn mức vCPU vùng `asia-southeast1` (cần 8, gói dùng thử thường chặn đúng ở 8), 4 IP ngoài, 180 GB đĩa. Bật Compute Engine API và IAP API | Google Cloud Console |
 | A2 | Cài và đăng nhập: `brew install --cask gcloud-cli`, `gcloud auth login`, `gcloud config set project <id>` | Máy bạn |
 | A3 | Mua tên miền (khoảng 1–2 USD năm đầu, **tắt tự gia hạn**), chuyển DNS về Cloudflare, chờ `Active`. Tên miền sẽ nằm công khai trong git | Mục 1 |
-| A4 | Hai tunnel và tên miền của chúng; bucket R2 và khóa | Mục 2, 3, 4 |
-| A5 | Ba ứng dụng Access theo email của bạn, phiên 24 giờ: `grafana.<miền>`, `pay.<miền>` đường dẫn `admin`, `platform.<miền>` (câu 2) | Mục 3; phần Access của `pay` (bước 7 viết) |
-| A6 | Cài đặt trang: bật `Always Use HTTPS`; `Browser Cache TTL` = `Respect Existing Headers`; tắt Rocket Loader, Web Analytics tự chèn, Bot Fight Mode | Mục `Cài đặt trang` (Task 6 viết) |
+| A4 | Hai tunnel và tên miền của chúng; bucket R2 và khóa | Mục 2, 3, 5 |
+| A5 | Ba ứng dụng Access theo email của bạn, phiên 24 giờ: `grafana.<miền>`, `pay.<miền>` đường dẫn `admin`, `platform.<miền>` (câu 2) | Mục 3, 4 |
+| A6 | Cài đặt trang: bật `Always Use HTTPS`; `Browser Cache TTL` = `Respect Existing Headers`; tắt Rocket Loader, Web Analytics tự chèn, Bot Fight Mode | Mục 6 |
 | A7 | Sau khi Task 6 merge: điền `cinema-infra/secrets/gcp.env`, rồi **sinh lại hai mật khẩu đã lộ** bằng lệnh dưới | Máy bạn |
 | A8 | `cinema-fe` → Settings → Actions → General → `Require approval for all external contributors` | GitHub |
 
@@ -98,7 +98,7 @@ A7 phải xong **trước lần khởi động đầu tiên** của `core-api`: 
 
 **C. Sau khi lên** (Task 10 gửi kèm link): mua vé bằng Safari trên iPhone và Chrome trên Android; quét vé bằng camera điện thoại ở `admin.<miền>/soat-ve`; in thử máy in nhiệt nếu có; đăng nhập `platform.<miền>` và Grafana qua Access.
 
-**D. Trước 12/02:** xóa tài nguyên theo `gcp/RUNBOOK.md` mục 5 (mở màn hình thanh toán kiểm lại đã hết phí).
+**D. Trước 12/02:** xóa tài nguyên theo `gcp/RUNBOOK.md` mục 7 (mở màn hình thanh toán kiểm lại đã hết phí).
 
 **Chi phí:** tên miền 1–2 USD; GCP 55–60 USD mỗi tuần, trừ vào tín dụng; Cloudflare, R2, GitHub trong gói miễn phí.
 
