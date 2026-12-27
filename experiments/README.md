@@ -24,6 +24,7 @@ Mỗi script in `E<n> PASS` / `E<n> FAIL: <lý do>` (E3 in trần); dữ liệu 
 - `lib/env.sh` — cấu hình theo `TARGET`, `psql_cinema`, `k6run` (gcp: chép kịch bản lên VM4, chạy, chép kết quả về).
 - `lib/seed.sh` — dựng rạp/phòng/suất (`--showtimes N` nhiều suất)/thu ngân, in JSON.
 - `lib/check-invariants.sh`, `lib/steady.sh` (đơn PAID bị mất, chỉ số k6, image đang chạy), `lib/outage-window.sh` (cửa sổ lỗi từ CSV k6), `lib/ceiling.py` (trần E3 theo cửa sổ 30 giây, lỗi định nghĩa giống k6), `lib/vm4-cpu.sh`, `lib/chaos.sh`.
+- `lib/chaos.sh` (nút vặn sự cố, E7): k3d gọi `pay.cinema.localhost:8088`; gcp tự mở `kubectl port-forward svc/payment-mock` ở cổng 18094 vì `/admin` nằm sau Cloudflare Access, thoát là đóng. Đặt sẵn `PAY` thì dùng `PAY` đó, không mở đường nối.
 - `k6/steady.js` — tải đều dùng chung cho E4/E5/E6/E10 (kèm client realtime `lib/observer.js`).
 
 Test offline (không cần cụm): `lib/test-env.sh`, `lib/test-chaos.sh`, `lib/test-seed.sh`, `lib/test-steady.sh`, `lib/test-k6run.sh`, `lib/test-outage-window.sh`, `e8/test-scan.sh`,

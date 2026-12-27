@@ -4,10 +4,12 @@ set -u
 D=$(cd "$(dirname "$0")" && pwd)
 ENV=${ENV:-k3d}
 SECRETS=${SECRETS:-$D/../../cinema-infra/secrets/$ENV.env}
+# gcp: tên miền lấy từ values (còn DOMAIN hay đã điền tên thật đều kiểm được).
+DOM=$(grep -ho 'admin\.[A-Za-z0-9.-]*' "$D/values/gcp/core-api.yaml" | head -1); DOM=${DOM#admin.}
 # Kỳ vọng theo môi trường: HPA booking/realtime, số bản core/paymock, host, toleration rời nút chết.
 case $ENV in
   k3d) B_MIN=2 B_MAX=4 R_MIN=2 R_MAX=4 C_REP=1 P_REP=1 ADMIN=admin.cinema.localhost WILD='*.cinema.localhost' PAYH=pay.cinema.localhost TOL=0 ;;
-  gcp) B_MIN=3 B_MAX=6 R_MIN=3 R_MAX=4 C_REP=3 P_REP=2 ADMIN=admin.DOMAIN WILD='*.DOMAIN' PAYH=pay.DOMAIN TOL=1 ;;
+  gcp) B_MIN=3 B_MAX=6 R_MIN=3 R_MAX=4 C_REP=3 P_REP=2 ADMIN=admin.$DOM WILD="*.$DOM" PAYH=pay.$DOM TOL=1 ;;
   *) echo "ENV lạ: $ENV"; exit 2 ;;
 esac
 fail=0

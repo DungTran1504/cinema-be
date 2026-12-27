@@ -10,12 +10,21 @@ ADMIN_EMAIL=${ADMIN_EMAIL:-admin@cinema.local}
 ADMIN_PASSWORD=${ADMIN_PASSWORD:-admin12345}
 RUN=$(date +%s)
 SLUG="may-xanh-$RUN"
-PW="pw123456"
+# Ngẫu nhiên: rạp thử trên trang thật không được mang mật khẩu ai cũng biết.
+PW=${PW:-$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')}
+# Không viết được dạng ${VAR:-…} vì dấu } của {slug}.
+[ -n "${RETURN_URL_TEMPLATE:-}" ] || RETURN_URL_TEMPLATE='http://{slug}.localhost:4200/'
+RETURN_URL=${RETURN_URL_TEMPLATE//\{slug\}/$SLUG}
+UNLOCKED=
 STEP="khởi động"
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
-fail() { echo "FAIL ở bước: $STEP — $*" >&2; exit 1; }
+fail() {
+  echo "FAIL ở bước: $STEP — $*" >&2
+  [ -z "$UNLOCKED" ] || echo "Rạp thử $SLUG CHƯA bị khóa: khóa tay ở trang quản trị nền tảng." >&2
+  exit 1
+}
 step() { STEP="$1"; echo "== $1"; }
 
 # call METHOD URL [BODY] [HEADER...] → in body, lưu mã HTTP vào file tạm (đọc bằng expect)
@@ -32,6 +41,7 @@ expect() { local code; code=$(cat "$TMP/code"); [ "$code" = "$1" ] || fail "mong
 step "1. Chủ nền tảng tạo rạp $SLUG"
 ADMIN=$(call POST "$CORE/api/v1/core/auth/login" "{\"email\":\"$ADMIN_EMAIL\",\"password\":\"$ADMIN_PASSWORD\"}" | jq -r .accessToken); expect 200
 TENANT=$(call POST "$CORE/api/v1/core/platform/tenants" "{\"name\":\"Rạp Mây Xanh\",\"slug\":\"$SLUG\",\"ownerEmail\":\"owner-$RUN@mayxanh.vn\",\"ownerName\":\"Chủ rạp\",\"ownerPassword\":\"$PW\",\"brandColor\":\"#1E6FD9\"}" "Authorization: Bearer $ADMIN" | jq -r .id); expect 201
+[ "${LOCK_AFTER:-}" != 1 ] || UNLOCKED=1
 
 step "2. Chủ rạp dựng cụm, phòng, giá, phim, suất và mở bán"
 OWNER=$(call POST "$CORE/api/v1/core/auth/login" "{\"email\":\"owner-$RUN@mayxanh.vn\",\"password\":\"$PW\"}" | jq -r .accessToken); expect 200
@@ -61,7 +71,7 @@ CONFLICT=$(call POST "$BOOK/api/v1/booking/holds" "{\"showtimeId\":\"$SHOW\",\"s
 [ "$CONFLICT" = "SEAT_UNAVAILABLE" ] || fail "mong đợi SEAT_UNAVAILABLE, nhận $CONFLICT"
 
 step "4. Khách tạo đơn, thanh toán giả lập, chờ đơn PAID"
-ORDER=$(call POST "$BOOK/api/v1/booking/orders" "{\"holdId\":\"$HOLD_ID\",\"customerName\":\"Nguyễn Văn A\",\"phone\":\"0901234567\",\"email\":\"a@example.com\",\"returnUrl\":\"http://$SLUG.localhost:4200/\"}" "X-Tenant: $SLUG" "X-Hold-Token: $HOLD_TOKEN"); expect 201
+ORDER=$(call POST "$BOOK/api/v1/booking/orders" "{\"holdId\":\"$HOLD_ID\",\"customerName\":\"Nguyễn Văn A\",\"phone\":\"0901234567\",\"email\":\"a@example.com\",\"returnUrl\":\"$RETURN_URL\"}" "X-Tenant: $SLUG" "X-Hold-Token: $HOLD_TOKEN"); expect 201
 ORDER_ID=$(echo "$ORDER" | jq -r .id); PAYMENT=$(echo "$ORDER" | jq -r .paymentId)
 call POST "$PAY/api/payments/$PAYMENT/simulate?result=success" "" >/dev/null; expect 200
 STATUS=""; QR=""
@@ -98,3 +108,10 @@ grep -q '^booking_double_sold_seats 0.0' <<< "$PROM" || fail "booking_double_sol
 
 echo "SHOW=$SHOW SLUG=$SLUG"
 echo "PASS"
+
+if [ "${LOCK_AFTER:-}" = 1 ]; then
+  step "khóa rạp thử $SLUG"
+  call PATCH "$CORE/api/v1/core/platform/tenants/$TENANT" '{"status":"LOCKED"}' "Authorization: Bearer $ADMIN" >/dev/null; expect 200
+  [ "$(jq -r .status "$TMP/body")" = LOCKED ] || fail "rạp chưa ở trạng thái LOCKED: $(cat "$TMP/body")"
+  echo "Đã khóa rạp thử $SLUG"
+fi
