@@ -16,9 +16,13 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 /** core-api bỏ cuộc sau 5 giây rồi đẩy lại bản cũ: lời gọi đã bỏ mà vẫn được ghi thì hai bên lệch nhau. */
+@ExtendWith(OutputCaptureExtension.class)
 class LateTenantSyncTest extends BookingTestBase {
 
     @Autowired
@@ -47,11 +51,13 @@ class LateTenantSyncTest extends BookingTestBase {
     }
 
     @Test
-    void lateCallIsRejected() {
+    void lateCallIsRejected(CapturedOutput output) {
         var t = tenant();
         var r = lock(t, clock.instant().minusSeconds(5));
         assertThat(r.status()).isEqualTo(503);
         assertThat(r.code()).isEqualTo("CALL_EXPIRED");
+        // Đồng hồ hai máy lệch nhau thì mọi lời gọi đều bị từ chối: phải thấy được trong log.
+        assertThat(output).contains("Bỏ lời gọi nội bộ gửi từ 5 giây trước");
         assertThat(status(t)).isEqualTo("ACTIVE");
     }
 
