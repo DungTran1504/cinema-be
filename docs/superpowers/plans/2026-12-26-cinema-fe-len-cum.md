@@ -28,6 +28,11 @@
 
 Vì vậy phần "nâng cấp có dữ liệu cũ" chỉ xảy ra trên k3d. Trên GCP, mọi migration chạy trên bảng trống, không khóa ai.
 
+**Cập nhật 27/12, sau khi bước 7 merge** (cinema-be `1fb46d4`, cinema-fe `7188cc9`, cinema-infra `f657c4c`):
+- Bước 7 đã mở `/assets` cho `payment-mock`, thêm công tắc `chaos-enabled`, viết phần Access của `/admin` (`CLOUDFLARE.md` mục 4) và mục `Trước khi bán` (`RUNBOOK.md` mục 5). Task 5, 6 chỉ làm phần còn thiếu.
+- Thứ tự backend đổi theo mô tả cinema-be#36: `booking-service` → `payment-mock` → `core-api`.
+- `booking-service` và `payment-mock` từ chối lời gọi nội bộ cũ hơn 4 giây (503 `CALL_EXPIRED`). Đồng hồ các nút lệch nhau quá 4 giây là không tạo, không khóa được rạp. Task 6 thêm phép kiểm đồng hồ.
+
 **Lỗi tìm thấy khi đọc code, sửa trong kế hoạch này:**
 
 | Lỗi | Hậu quả nếu cứ thế lên cụm | Task |
@@ -36,9 +41,9 @@ Vì vậy phần "nâng cấp có dữ liệu cũ" chỉ xảy ra trên k3d. Tr�
 | Bản build production nạp CSS bằng `onload` viết trong HTML | Bật CSP chặt là trang mất hết định dạng | 1 |
 | Khách mở trang từ trước lúc thay bản, bấm sang màn khác | Mã của màn đó không còn trên máy chủ, bấm không có phản ứng gì | 1 |
 | Mật khẩu của `seed:dev` nằm công khai trong git | Nạp dữ liệu mẫu lên trang thật là ai cũng đăng nhập được `chu-rap@may-xanh…` | 1 |
-| Ingress của `payment-mock` không mở `/assets` | Trang thanh toán trên cụm không có CSS | 5 |
+| Ingress của `payment-mock` không mở `/assets` | Trang thanh toán trên cụm không có CSS | đã sửa ở cinema-be#36 |
 | `smoke.sh` gửi `returnUrl` về `localhost:4200` | Lên GCP là đỏ ở bước 4, vì cụm thật chỉ nhận `https://<rạp>.<miền>/` | 5 |
-| `chaos.sh` gọi `https://pay.<miền>/admin` | Đặt trang đó sau Access rồi thì thí nghiệm E7 trên GCP không chạy được | 5 |
+| `chaos.sh` gọi `https://pay.<miền>/admin` | Đặt trang đó sau Access rồi thì E7 trên GCP dừng ngay (cinema-be#36 đã cho báo lỗi rõ), phải tự mở đường nối bằng tay | 5 |
 | `runner-install.sh` chỉ phục vụ một repo, chạy cho repo thứ hai thì tưởng đã cài và bỏ qua | `cinema-fe` bấm deploy thì chờ mãi | 6 |
 | `cinema-fe` mới chặn workflow của người đóng góp lần đầu | Gắn runner vào repo public như vậy là người lạ có thể chạy lệnh trên cụm | Việc của bạn A8 |
 
@@ -131,16 +136,15 @@ A7 phải xong **trước lần khởi động đầu tiên** của `core-api`: 
 
 | # | Triển khai | Vì sao đứng đây | Migration và khóa bảng |
 |---|---|---|---|
-| 1 | `payment-mock` | Chỉ thêm API. `booking-service` mới cần API hủy giao dịch của nó | V2 thêm cột; V3 thêm cột và ba index |
-| 2 | `booking-service` | `core-api` mới gọi API mới của nó; lên ngược thì mở bán và đổi trạng thái phim trả 502 (#31) | V3, V4, V6 thêm cột, khóa chớp mắt. V5, V7, V8, V9 tạo index: chặn ghi `orders`, riêng V7 đo được 132 ms với 100.000 đơn |
-| 3 | `core-api` | Sau `booking-service` (#31, #33) | V7 ghi lại cả bảng `refresh_token`; V6, V8, V9, V10 thêm cột |
+| 1 | `booking-service` | `core-api` mới gọi API mới của nó; lên ngược thì mở bán và đổi trạng thái phim trả 502 (#31) | V3, V4, V6 thêm cột, khóa chớp mắt. V5, V7, V8, V9 tạo index: chặn ghi `orders`, riêng V7 đo được 132 ms với 100.000 đơn |
+| 2 | `payment-mock` | `core-api` mới hỏi số liệu của nó. Bản cũ hơn cinema-be#24 chưa có API hủy giao dịch: giữa dòng 1 và 2 khách chưa tự hủy đơn được | V2 thêm cột; V3 thêm cột và ba index, có thể khóa chéo với khách đang trả tiền (bấm lại được) |
+| 3 | `core-api` | Sau hai dịch vụ kia (#31, #33, #36) | V7 ghi lại cả bảng `refresh_token`; V6, V8, V9, V10 thêm cột |
 | 4 | `realtime-gateway` | Không phụ thuộc ai; thay bản thì trình duyệt tự nối lại | không |
 | 5 | `booking-web` → `cinema-admin` → `platform-admin` | Giao diện mới cần API mới. Trang khách trước, vì bản cũ không hiểu đơn đang hoàn tiền (#33) | không |
 
-- Lúc thay bản 2 và 3, vài lượt có thể lỗi 500 rồi tự hết: pod cũ còn `select *` khi bảng thêm cột. Chọn lúc vắng.
+- Lúc thay bản 1 và 3, vài lượt có thể lỗi 500 rồi tự hết: pod cũ còn `select *` khi bảng thêm cột. Chọn lúc vắng.
 - Chưa tạo nhân viên mới cho tới khi `core-api` thay hết pod cũ (#33).
 - **Bấm tay sau bước 3:** phim đã ngừng chiếu từ trước mà còn suất mở bán thì mở trang Phim, lưu lại từng phim một lần (#31). Chỉ cần ở cụm có dữ liệu cũ.
-- Trước khi chạy, đọc lại mục triển khai trong mô tả PR backend bước 7; vênh với bảng này thì theo mô tả PR và sửa bảng.
 
 **Cụm mới** (GCP): bốn dịch vụ backend chạy một lần, rồi ba app theo thứ tự dòng 5.
 
@@ -309,29 +313,28 @@ A7 phải xong **trước lần khởi động đầu tiên** của `core-api`: 
 - [ ] **Step 4:** Các script ở Step 1 và `actionlint` ⇒ sạch.
 - [ ] **Step 5:** Commit `CI: build image ba app, triển khai bấm tay từng app`. Review độc lập cả nhánh, sửa một lượt, push, mở PR `Đưa ba app lên cụm: image, chart, triển khai bấm tay`. CI xanh ⇒ merge theo câu 4. Sau merge: job `image` xanh, và kéo ẩn danh được: `docker manifest inspect ghcr.io/dungtran1504/cinema-fe-booking-web:<tag>` với `DOCKER_CONFIG` trỏ thư mục trống ⇒ có `amd64`, `arm64`. Bị từ chối ⇒ nhờ người dùng đặt gói thành public (việc B).
 
-### Task 5: cinema-be — trang thanh toán có CSS, script kiểm chạy được trên tên miền thật; PR — *Review Focus 5*
+### Task 5: cinema-be — script kiểm và nút vặn chạy được trên tên miền thật; PR — *Review Focus 5*
 
 **Files:**
-- Modify `deploy/values/payment-mock.yaml`, `deploy/test-render.sh`, `deploy/smoke-k3d.sh`, `scripts/smoke.sh`, `experiments/lib/chaos.sh`
-- Create `deploy/smoke-cluster.sh`, `experiments/lib/test-chaos.sh`, `deploy/test-smoke-cluster.sh`
+- Modify `deploy/test-render.sh`, `deploy/smoke-k3d.sh`, `scripts/smoke.sh`, `experiments/lib/{chaos,test-chaos}.sh`, `experiments/README.md`
+- Create `deploy/smoke-cluster.sh`, `deploy/test-smoke-cluster.sh`
 
 **Interfaces:**
-- Ingress của `payment-mock`: `[/pay, /api/payments, /admin, /assets]`.
 - `smoke.sh`: `RETURN_URL_TEMPLATE` mặc định `http://{slug}.localhost:4200/`; `PW` mặc định sinh ngẫu nhiên; `LOCK_AFTER=1` ⇒ sau `PASS` khóa rạp vừa tạo bằng `PATCH /api/v1/core/platform/tenants/{id}`.
 - `deploy/smoke-cluster.sh <k3d|gcp>`: gom phần đang có của `smoke-k3d.sh`; gcp dùng context `cinema-gcp`, `https`, miền đọc từ `values/gcp/core-api.yaml`, `RETURN_URL_TEMPLATE=https://{slug}.<miền>/`, `LOCK_AFTER=1`. `smoke-k3d.sh` còn một dòng gọi sang.
-- `chaos.sh` với `TARGET=gcp`: gọi qua `kubectl port-forward svc/payment-mock 18094:8080` thay cho `https://pay.<miền>`, vì `/admin` nằm sau Access; k3d giữ nguyên. Đóng đường nối khi thoát.
+- `chaos.sh` với `TARGET=gcp`: tự gọi qua `kubectl port-forward svc/payment-mock 18094:8080` thay cho `https://pay.<miền>`, vì `/admin` nằm sau Access; người gọi đặt sẵn `PAY` thì dùng `PAY` đó; k3d giữ nguyên. Đóng đường nối khi thoát. Giữ nguyên mọi phép kiểm câu trả lời của bước 7.
 - `test-render.sh` với `ENV=gcp` đọc miền từ values thay vì viết cứng `DOMAIN`.
 
-- [ ] **Step 1: Test đỏ.** `test-render.sh`: `payment-mock` mở `/assets` và vẫn không mở `/`; `ENV=gcp` chạy trên bản sao đã thay `DOMAIN` bằng `example.vn` ⇒ không `SAI`. `test-chaos.sh` với `curl`, `kubectl` giả: gcp gọi `localhost:18094` và không gọi `pay.`; k3d gọi `pay.cinema.localhost:8088`; đường nối được đóng cả khi `curl` lỗi. `test-smoke-cluster.sh` với `smoke.sh` giả: gcp truyền đúng bốn biến; còn `DOMAIN` ⇒ dừng; không in mật khẩu.
+- [ ] **Step 1: Test đỏ.** `test-render.sh`: `ENV=gcp` chạy trên bản sao đã thay `DOMAIN` bằng `example.vn` ⇒ không `SAI`. `test-chaos.sh` thêm ca với `curl`, `kubectl` giả, ca cũ giữ nguyên: gcp gọi `localhost:18094` và không gọi `pay.`; gcp có `PAY` đặt sẵn thì gọi đúng `PAY`, không mở đường nối; k3d gọi `pay.cinema.localhost:8088`; đường nối được đóng cả khi `curl` lỗi. `test-smoke-cluster.sh` với `smoke.sh` giả: gcp truyền đúng bốn biến; còn `DOMAIN` ⇒ dừng; không in mật khẩu.
 - [ ] **Step 2:** Chạy ⇒ FAIL.
 - [ ] **Step 3:** Viết theo Interfaces.
 - [ ] **Step 4:** Ba script trên, `deploy/test-deploy.sh`, `experiments/lib/test-*.sh` ⇒ không `SAI`. Compose đang bật thì chạy thêm `scripts/smoke.sh` ⇒ `PASS`.
-- [ ] **Step 5:** Commit `Lên cụm: mở /assets cho trang thanh toán, smoke và nút vặn chạy được trên tên miền thật`. Review độc lập, push, mở PR.
+- [ ] **Step 5:** Commit `Lên cụm: smoke và nút vặn sự cố chạy được trên tên miền thật`. Review độc lập, push, mở PR.
 
 ### Task 6: cinema-infra — runner thứ hai, tên miền cho cả hai repo, sinh lại mật khẩu, sổ tay; PR — *câu 2*
 
 **Files:**
-- Modify `gcp/runner-install.sh`, `gcp/up.sh`, `scripts/set-domain.sh`, `gcp/{CLOUDFLARE,RUNBOOK,README}.md`, `README.md`, `scripts/test-scripts.sh`, `gcp/test-gcp-scripts.sh`
+- Modify `gcp/runner-install.sh`, `gcp/up.sh`, `scripts/set-domain.sh`, `gcp/{CLOUDFLARE,RUNBOOK,README}.md`, `README.md`, `scripts/test-scripts.sh`, `gcp/test-gcp-scripts.sh`, `scripts/verify-gcp-cluster.sh`
 - Create `scripts/rotate-secrets.sh`
 
 **Interfaces:**
@@ -341,11 +344,12 @@ A7 phải xong **trước lần khởi động đầu tiên** của `core-api`: 
 - `up.sh`: câu cuối nhắc cả hai repo, backend trước.
 - `CLOUDFLARE.md`:
   - Mục 2 thêm cách dự phòng khi `*` không chạy (danh sách ở mục "Đường vào").
-  - Phần Access cho `pay.<miền>/admin` (bước 7 viết) thêm `platform.<miền>`, phiên 24 giờ, kèm cách nhận ra phiên hết hạn: trang báo mất mạng thì tải lại trang.
+  - Mục 4 (Access của `pay.<miền>/admin`, đã có) thêm `platform.<miền>`, phiên 24 giờ, kèm cách nhận ra phiên hết hạn: trang báo mất mạng thì tải lại trang.
   - Mục mới `Cài đặt trang` như A6, mỗi dòng một lý do. Rocket Loader và Web Analytics chèn script nên bị CSP chặn; Bot Fight Mode chặn `smoke.sh`, `seed.sh` và luồng thăm dò; `Browser Cache TTL` mặc định 4 giờ ghi đè `Cache-Control` của mình.
-- `RUNBOOK.md`: mục `Triển khai và quay lui` chép bảng "Thứ tự triển khai" cùng phần quay lui của kế hoạch này; mục `Trước khi bán` thêm gỡ `X-Robots-Tag`; mục 5 `Dọn dẹp` thêm gỡ runner của `cinema-fe`, ba ứng dụng Access; mục 1 dùng `smoke-cluster.sh gcp`.
+- `verify-gcp-cluster.sh`: thêm phép kiểm đồng hồ ba nút: `NTPSynchronized=yes` ở từng nút và lệch nhau dưới 1 giây, vì lời gọi nội bộ cũ hơn 4 giây bị từ chối. Sai thì `FAIL` kèm tên nút.
+- `RUNBOOK.md`: mục mới `Triển khai và quay lui` chép bảng "Thứ tự triển khai" cùng phần quay lui của kế hoạch này; mục `Trước khi bán` (đã có) thêm gỡ `X-Robots-Tag`; mục `Dọn dẹp` thêm gỡ runner của `cinema-fe`, ba ứng dụng Access; mục 1 dùng `smoke-cluster.sh gcp`; đoạn chạy E7 bỏ bước mở đường nối bằng tay vì `chaos.sh` tự mở (Task 5); bảng `Sự cố thường gặp` thêm dòng tạo hoặc khóa rạp báo lỗi, log có `Bỏ lời gọi nội bộ gửi từ` ⇒ xem đồng hồ các nút.
 
-- [ ] **Step 1: Test đỏ.** `test-gcp-scripts.sh` (`DRY_RUN=1`): hai repo ra hai thư mục khác nhau, `cinema-be` không đổi. `test-scripts.sh`: `set-domain` sửa cả hai repo, thiếu `cinema-fe` thì không repo nào bị sửa, chạy lần hai không đổi gì; `rotate-secrets` trên file giả: đúng khóa đổi, dòng khác giữ nguyên từng byte, giá trị có dấu `=` và dòng `@type` không hỏng, đầu ra không chứa giá trị cũ lẫn mới, khóa lạ ⇒ file không đổi, quyền vẫn 600.
+- [ ] **Step 1: Test đỏ.** `test-gcp-scripts.sh` (`DRY_RUN=1`): hai repo ra hai thư mục khác nhau, `cinema-be` không đổi. `test-scripts.sh`: `set-domain` sửa cả hai repo, thiếu `cinema-fe` thì không repo nào bị sửa, chạy lần hai không đổi gì; `rotate-secrets` trên file giả: đúng khóa đổi, dòng khác giữ nguyên từng byte, giá trị có dấu `=` và dòng `@type` không hỏng, đầu ra không chứa giá trị cũ lẫn mới, khóa lạ ⇒ file không đổi, quyền vẫn 600. Phép kiểm đồng hồ với `ssh` giả: ba nút khớp ⇒ qua; một nút lệch 3 giây hoặc chưa đồng bộ ⇒ `FAIL` có tên nút.
 - [ ] **Step 2:** Chạy ⇒ FAIL.
 - [ ] **Step 3:** Viết theo Interfaces.
 - [ ] **Step 4:** Hai script trên, `scripts/test-charts.sh` ⇒ không `SAI`.
