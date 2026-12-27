@@ -26,7 +26,7 @@ import org.springframework.web.bind.annotation.RestController;
 class PublicCatalogController {
 
     record TenantInfo(String name, String slug, String logoUrl, String brandColor, int maxSeatsPerHold,
-                      boolean onlineSalesEnabled) {
+                      boolean onlineSalesEnabled, boolean locked) {
     }
 
     record ShowtimeDetail(UUID id, MovieView movie, UUID cinemaId, String cinemaName, String roomName, Instant startsAt,
@@ -45,9 +45,13 @@ class PublicCatalogController {
 
     @GetMapping("/tenant")
     TenantInfo tenant() {
-        return jdbc.sql("select name, slug, logo_url, brand_color, max_seats_per_hold, online_sales_enabled from tenant where id = ?").param(TenantContext.require())
+        return jdbc.sql("""
+                select name, slug, logo_url, brand_color, max_seats_per_hold, status = 'LOCKED' as locked,
+                       online_sales_enabled and status <> 'LOCKED' as sells_online
+                from tenant where id = ?""").param(TenantContext.require())
                 .query((rs, i) -> new TenantInfo(rs.getString("name"), rs.getString("slug"), rs.getString("logo_url"),
-                        rs.getString("brand_color"), rs.getInt("max_seats_per_hold"), rs.getBoolean("online_sales_enabled")))
+                        rs.getString("brand_color"), rs.getInt("max_seats_per_hold"), rs.getBoolean("sells_online"),
+                        rs.getBoolean("locked")))
                 .optional().orElseThrow(Access::notFound);
     }
 

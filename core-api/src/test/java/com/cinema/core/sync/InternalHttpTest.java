@@ -8,12 +8,18 @@ import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.client.RestClient;
 
 class InternalHttpTest {
+
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-12-27T02:15:30.123456Z"), ZoneOffset.UTC);
 
     HttpServer server;
     RestClient client;
@@ -25,7 +31,7 @@ class InternalHttpTest {
         server.createContext("/html", ex -> respond(ex, 404, "<html>Not Found</html>"));
         server.createContext("/conflict", ex -> respond(ex, 409, "{\"code\":\"HAS_TICKETS\",\"message\":\"Suất đã có vé\"}"));
         server.start();
-        client = InternalHttp.client("http://127.0.0.1:" + server.getAddress().getPort(), "token");
+        client = InternalHttp.client("http://127.0.0.1:" + server.getAddress().getPort(), "token", CLOCK);
     }
 
     @AfterEach
@@ -40,6 +46,18 @@ class InternalHttpTest {
             ex.getResponseBody().write(bytes);
         }
         ex.close();
+    }
+
+    /** Bên nhận dựa vào giờ này để bỏ lời gọi mà core-api đã thôi chờ. */
+    @Test
+    void sendsTimeOfCall() {
+        var sentAt = new AtomicReference<String>();
+        server.createContext("/ok", ex -> {
+            sentAt.set(ex.getRequestHeaders().getFirst("X-Sent-At"));
+            respond(ex, 204, "");
+        });
+        client.put().uri("/ok").retrieve().toBodilessEntity();
+        assertThat(sentAt).hasValue("2026-12-27T02:15:30.123456Z");
     }
 
     private ApiException failure(String path) {

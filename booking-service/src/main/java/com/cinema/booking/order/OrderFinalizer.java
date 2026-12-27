@@ -67,6 +67,15 @@ public class OrderFinalizer {
         return Outcome.STALE;
     }
 
+    /** Kết quả cổng báo. Báo cũ (FAILED tới sau SUCCESS) không ghi đè; chỉ SUCCESS được thay FAILED/CANCELLED. */
+    @Transactional
+    public void recordPayment(String paymentId, String status) {
+        jdbc.sql("""
+                        update payment set status = ? where provider_payment_id = ?
+                          and (status = 'PENDING' or (? = 'SUCCESS' and status in ('FAILED', 'CANCELLED')))""")
+                .params(status, paymentId, status).update();
+    }
+
     /** Hoàn đơn đang chờ thanh toán về lượt giữ (cổng lỗi khi tạo thanh toán). */
     @Transactional
     public void revertPending(UUID orderId, String note) {

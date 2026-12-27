@@ -28,7 +28,7 @@ fill() { # thay biến đường dẫn theo đoạn đứng ngay trước nó
         case $prev in
           tenants) v=$(b tenantId) ;; cinemas) v=$(b cinemaId) ;; rooms) v=$(b roomId) ;;
           movies) v=$(b movieId) ;; showtimes) v=$(b showtimeId) ;; holds) v=$(b holdId) ;;
-          orders) v=$(b orderId) ;; seats) v=$(b seatId) ;; staff) v=$(b staffId) ;; media) v=$(b mediaId) ;;
+          orders) v=$(b orderId) ;; seats) v=$(b seatId) ;; staff|owners) v=$(b staffId) ;; media) v=$(b mediaId) ;;
           *) echo "biến đường dẫn chưa ánh xạ: $p" >&2; return 1 ;;
         esac
         out="$out/$v" ;;

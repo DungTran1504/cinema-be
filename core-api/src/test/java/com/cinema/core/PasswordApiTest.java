@@ -160,6 +160,16 @@ class PasswordApiTest extends CoreTestBase {
         }
     }
 
+    /** Chủ rạp không có chủ rạp nào khác để nhờ. */
+    @Test
+    void expiredOwnerPasswordPointsToPlatform() {
+        makeTemporary(UUID.fromString(OwnerSql.string("select id from core.user_account where email = ?", tenant.ownerEmail())));
+        clock.advance(49, ChronoUnit.HOURS);
+        var expired = login(tenant.ownerEmail(), PASSWORD);
+        assertThat(expired.code()).isEqualTo("TEMP_PASSWORD_EXPIRED");
+        assertThat(expired.text("message")).isEqualTo("Mật khẩu tạm đã hết hạn. Bạn nhờ chủ nền tảng cấp lại nhé.");
+    }
+
     @Test
     void resumedSessionStillMustChange() {
         makeTemporary(staffId);

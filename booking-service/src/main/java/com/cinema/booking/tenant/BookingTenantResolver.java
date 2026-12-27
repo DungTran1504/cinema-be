@@ -38,7 +38,7 @@ class BookingTenantResolver implements TenantResolver {
         if (e != null && e.expires().isAfter(now)) {
             return e.tenant();
         }
-        Optional<ResolvedTenant> t = tenants.bySlug(slug).map(r -> new ResolvedTenant(r.id(), r.slug(), r.status()));
+        Optional<ResolvedTenant> t = tenants.bySlug(slug).map(r -> new ResolvedTenant(r.id(), r.slug()));
         // Không cache kết quả "không có" để slug rác không làm phình bộ nhớ.
         t.ifPresent(found -> cache.put(slug, new Entry(t, now.plus(TTL))));
         return t;

@@ -39,6 +39,11 @@ BASE_URL="http://127.0.0.1:$PORT" A_CINEMA_ID=ca bash "$DIR/scan.sh" "$TMP/ep.ts
 rc=$?
 if [ $rc -eq 0 ]; then echo "OK   token A đúng, B trả 403 ⇒ quét PASS"
 else echo "SAI  token A đúng mà quét FAIL (rc=$rc)"; cat "$TMP/log"; fail=1; fi
+printf 'POST\t/api/v1/core/platform/tenants/{id}/owners/{userId}/temp-password\n' > "$TMP/ep-owner.tsv"
+BASE_URL="http://127.0.0.1:$PORT" A_CINEMA_ID=ca bash "$DIR/scan.sh" "$TMP/ep-owner.tsv" "$TMP/b.json" token-tot "$TMP/out.tsv" > "$TMP/log" 2>&1
+rc=$?
+if [ $rc -eq 0 ]; then echo "OK   đường dẫn có chủ rạp ⇒ quét được"
+else echo "SAI  đường dẫn có chủ rạp mà quét FAIL (rc=$rc)"; cat "$TMP/log"; fail=1; fi
 printf 'POST\t/api/v1/core/admin/showtimes/open\n' > "$TMP/ep-echo.tsv"
 BASE_URL="http://127.0.0.1:$PORT" A_CINEMA_ID=ca bash "$DIR/scan.sh" "$TMP/ep-echo.tsv" "$TMP/b.json" token-tot "$TMP/out.tsv" > "$TMP/log" 2>&1
 rc=$?

@@ -2,6 +2,7 @@ package com.cinema.core.auth;
 
 import com.cinema.common.crypto.Hashes;
 import com.cinema.common.db.Sql;
+import com.cinema.common.security.Role;
 import com.cinema.common.web.ApiException;
 import java.time.Clock;
 import java.time.Duration;
@@ -76,8 +77,9 @@ public class AuthService {
         }
         Instant now = clock.instant();
         if (user.tempPasswordExpiresAt() != null && !user.tempPasswordExpiresAt().isAfter(now)) {
+            String issuer = user.roles().contains(Role.TENANT_OWNER.name()) ? "chủ nền tảng" : "chủ rạp";
             throw new ApiException(HttpStatus.UNAUTHORIZED, "TEMP_PASSWORD_EXPIRED",
-                    "Mật khẩu tạm đã hết hạn. Bạn nhờ chủ rạp cấp lại nhé.");
+                    "Mật khẩu tạm đã hết hạn. Bạn nhờ " + issuer + " cấp lại nhé.");
         }
         throttle.succeeded(key, ip);
         users.seen(user.id(), now);

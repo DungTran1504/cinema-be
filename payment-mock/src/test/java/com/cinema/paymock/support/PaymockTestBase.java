@@ -4,6 +4,7 @@ import com.cinema.common.crypto.Hmac;
 import com.cinema.paymock.webhook.WebhookDispatcher;
 import com.cinema.testsupport.CinemaContainers;
 import com.cinema.testsupport.MutableClock;
+import com.cinema.testsupport.OwnerSql;
 import com.cinema.testsupport.TestHttp;
 import com.cinema.testsupport.TestResponse;
 import java.time.Instant;
@@ -56,14 +57,10 @@ public abstract class PaymockTestBase {
         http = new TestHttp(port);
         clock.setInstant(Instant.now());
         receiver.clear();
-        com.cinema.testsupport.OwnerSql.update("update paymock.webhook_delivery set status = 'DROPPED' where status = 'PENDING'");
+        OwnerSql.update("update paymock.webhook_delivery set status = 'DROPPED' where status = 'PENDING'");
         merchant = "M" + Long.toString(ThreadLocalRandom.current().nextLong(1L << 40), 36).toUpperCase();
         secret = "secret-" + merchant;
-        var r = http.put("/internal/merchants/" + merchant, Map.of("name", "Rạp Mây Xanh", "secret", secret),
-                Map.of("X-Internal-Token", "test-internal-token"));
-        if (r.status() != 204) {
-            throw new IllegalStateException("tạo merchant lỗi " + r.status());
-        }
+        putMerchant("Rạp Mây Xanh", secret);
         chaos(0, 0, 0, false, false, false);
     }
 
@@ -71,17 +68,22 @@ public abstract class PaymockTestBase {
         return Map.of("Authorization", "Basic " + java.util.Base64.getEncoder().encodeToString("admin:admin-test".getBytes()));
     }
 
+    /** Ghi thẳng DB: chạy được cả khi công tắc nút vặn đang tắt. */
     protected void chaos(long delayMs, int failureRatePct, int duplicateCount, boolean drop, boolean outOfOrder, boolean badSignature) {
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("webhookDelayMs", delayMs);
-        body.put("failureRatePct", failureRatePct);
-        body.put("duplicateCount", duplicateCount);
-        body.put("dropWebhook", drop);
-        body.put("outOfOrder", outOfOrder);
-        body.put("badSignature", badSignature);
-        var r = http.put("/admin/api/chaos", body, admin());
-        if (r.status() != 200) {
-            throw new IllegalStateException("đặt chaos lỗi " + r.status());
+        OwnerSql.update("""
+                        update paymock.chaos_config set webhook_delay_ms = ?, failure_rate_pct = ?, duplicate_count = ?, drop_webhook = ?,
+                                                        out_of_order = ?, bad_signature = ? where id = 1""",
+                delayMs, failureRatePct, duplicateCount, drop, outOfOrder, badSignature);
+    }
+
+    protected Map<String, String> internal() {
+        return Map.of("X-Internal-Token", "test-internal-token");
+    }
+
+    protected void putMerchant(String name, String newSecret) {
+        var r = http.put("/internal/merchants/" + merchant, Map.of("name", name, "secret", newSecret), internal());
+        if (r.status() != 204) {
+            throw new IllegalStateException("tạo merchant lỗi " + r.status());
         }
     }
 

@@ -16,7 +16,7 @@ class SlugRulesTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"admin", "platform", "pay", "grafana", "www", "api"})
+    @ValueSource(strings = {"admin", "platform", "pay", "grafana", "www", "api", "ws", "mail"})
     void reservedSlugs(String s) {
         assertThatThrownBy(() -> SlugRules.validate(s)).hasFieldOrPropertyWithValue("code", "SLUG_RESERVED");
     }

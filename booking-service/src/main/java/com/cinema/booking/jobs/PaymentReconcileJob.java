@@ -12,6 +12,7 @@ import com.cinema.common.tenant.TenantContext;
 import com.cinema.common.web.ApiException;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.Set;
 import java.util.UUID;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.slf4j.Logger;
@@ -25,6 +26,7 @@ import org.springframework.stereotype.Component;
 public class PaymentReconcileJob {
 
     public static final Duration GRACE = Duration.ofMinutes(2);
+    private static final Set<String> FINISHED = Set.of("SUCCESS", "FAILED", "CANCELLED");
     private static final Logger log = LoggerFactory.getLogger(PaymentReconcileJob.class);
 
     private record Target(UUID orderId, UUID tenantId, String paymentId, long amount) {
@@ -102,6 +104,10 @@ public class PaymentReconcileJob {
                 }
                 return;
             }
+        }
+        // Webhook mất thì chỗ này là nơi duy nhất ghi kết quả, không thì số thanh toán lỗi thiếu đúng lúc cổng trục trặc.
+        if (payment != null && FINISHED.contains(payment.status())) {
+            finalizer.recordPayment(payment.paymentId(), payment.status());
         }
         if (payment != null && "SUCCESS".equals(payment.status())) {
             if (finalizer.applyPayment(t.orderId(), "SUCCESS", payment.amount()) == OrderFinalizer.Outcome.NEEDS_REFUND) {

@@ -54,11 +54,10 @@ public class SettingsController {
         }
         UUID id = TenantContext.require();
         // onlineSalesEnabled null ⇒ giữ giá trị cũ
-        jdbc.sql("""
+        tenants.change(id, () -> jdbc.sql("""
                         update tenant set logo_url = ?, brand_color = ?, hold_minutes = ?, max_seats_per_hold = ?,
                             online_sales_enabled = coalesce(?, online_sales_enabled) where id = ?""")
-                .params(r.logoUrl(), r.brandColor(), r.holdMinutes(), r.maxSeatsPerHold(), r.onlineSalesEnabled(), id).update();
-        tenants.syncTenant(id);
+                .params(r.logoUrl(), r.brandColor(), r.holdMinutes(), r.maxSeatsPerHold(), r.onlineSalesEnabled(), id).update());
         return load(id);
     }
 

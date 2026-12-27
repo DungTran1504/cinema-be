@@ -16,8 +16,10 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -156,14 +158,42 @@ public abstract class CoreTestBase {
         }
     }
 
-    /** Chờ tới khi đủ số kết nối của core-api kẹt khóa. Dùng superuser vì role thường không thấy wait_event của role khác. */
+    /** Như race, nhưng `first` chắc chắn giành được khóa trước `second`. */
+    protected static List<TestResponse> inOrder(String sql, UUID id, Callable<TestResponse> first, Callable<TestResponse> second)
+            throws Exception {
+        var pool = Executors.newFixedThreadPool(2);
+        try (var holder = ownerTx(); var lock = holder.prepareStatement(sql)) {
+            lock.setObject(1, id);
+            lock.execute();
+            var a = pool.submit(first);
+            awaitLockWaiters(1);
+            var b = pool.submit(second);
+            awaitLockWaiters(2);
+            holder.commit();
+            return List.of(a.get(10, TimeUnit.SECONDS), b.get(10, TimeUnit.SECONDS));
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    /** Chờ tới khi đủ số kết nối của core-api kẹt khóa. */
     protected static void awaitLockWaiters(int expected) {
+        awaitLockWaiters(expected, () -> false);
+    }
+
+    /** Lời gọi kia hoặc chạy xong, hoặc đang kẹt khóa: từ đây nó không chen thêm được bước nào. */
+    protected static void awaitDoneOrLockWaiter(Future<?> other) {
+        awaitLockWaiters(1, other::isDone);
+    }
+
+    /** Dùng superuser vì role thường không thấy wait_event của role khác. */
+    private static void awaitLockWaiters(int expected, BooleanSupplier enough) {
         var pg = CinemaContainers.POSTGRES;
         long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
         try (Connection c = DriverManager.getConnection(pg.getJdbcUrl(), pg.getUsername(), pg.getPassword());
              var ps = c.prepareStatement(
                      "select count(*) from pg_stat_activity where usename = 'core_app' and wait_event_type = 'Lock'")) {
-            while (true) {
+            while (!enough.getAsBoolean()) {
                 try (var rs = ps.executeQuery()) {
                     rs.next();
                     if (rs.getInt(1) >= expected) {

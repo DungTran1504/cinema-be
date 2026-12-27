@@ -1,7 +1,9 @@
 package com.cinema.core.sync;
 
 import com.cinema.common.web.ApiException;
+import com.cinema.common.web.SentAt;
 import java.net.http.HttpClient;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
@@ -23,13 +25,14 @@ final class InternalHttp {
     private InternalHttp() {
     }
 
-    static RestClient client(String baseUrl, String token) {
+    static RestClient client(String baseUrl, String token, Clock clock) {
         var factory = new JdkClientHttpRequestFactory(HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build());
         factory.setReadTimeout(Duration.ofSeconds(5));
         return RestClient.builder()
                 .baseUrl(baseUrl)
                 .requestFactory(factory)
                 .defaultHeader("X-Internal-Token", token)
+                .requestInitializer(req -> req.getHeaders().set(SentAt.HEADER, clock.instant().toString()))
                 .defaultStatusHandler(HttpStatusCode::is4xxClientError, (req, res) -> {
                     int status = res.getStatusCode().value();
                     if (status == 401 || status == 403) {

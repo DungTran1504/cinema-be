@@ -41,5 +41,9 @@ logging:
 
 paymock:
   simulate-enabled: false
+  # Trang nút vặn sự cố; tắt thì /admin/** trả 404 và sự cố lưu trong DB không có tác dụng.
+  chaos-enabled: false
+  # Nơi trang đó dẫn về; trống thì ẩn liên kết.
+  platform-base-url: ""
   dispatcher:
     enabled: true

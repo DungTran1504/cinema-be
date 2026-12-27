@@ -10,6 +10,7 @@ import com.cinema.booking.tenant.TenantRefRepository;
 import com.cinema.common.db.Sql;
 import com.cinema.common.logging.LogFields;
 import com.cinema.common.tenant.TenantContext;
+import com.cinema.common.tenant.TenantLockedException;
 import com.cinema.common.tenant.TenantStatus;
 import com.cinema.common.web.ApiException;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -213,10 +214,11 @@ public class HoldService {
     }
 
     private void requireOnSale(ShowtimeLock.Locked locked, Instant now, TenantRef tenant, HoldOwner owner) {
-        if (tenant.status() == TenantStatus.LOCKED && owner instanceof HoldOwner.Online) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "TENANT_LOCKED", "Rạp đang tạm ngưng bán vé trực tuyến");
+        boolean tenantLocked = tenant.status() == TenantStatus.LOCKED;
+        if (tenantLocked && owner instanceof HoldOwner.Counter) {
+            throw new TenantLockedException();
         }
-        if (!tenant.onlineSalesEnabled() && owner instanceof HoldOwner.Online) {
+        if ((tenantLocked || !tenant.onlineSalesEnabled()) && owner instanceof HoldOwner.Online) {
             throw onlineSalesPaused();
         }
         if (!"ON_SALE".equals(locked.salesStatus()) || !now.isBefore(locked.salesCloseAt())

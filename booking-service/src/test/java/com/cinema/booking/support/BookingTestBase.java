@@ -79,19 +79,23 @@ public abstract class BookingTestBase {
 
     /** Bật/tắt bán online của rạp, đồng bộ như core-api. */
     protected void setOnlineSales(TenantRef t, boolean on) {
+        syncTenant(t, "ACTIVE", on);
+    }
+
+    protected void syncTenant(TenantRef t, String status, boolean onlineSales) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("id", t.id());
         body.put("slug", t.slug());
         body.put("name", "Rạp " + t.slug());
-        body.put("status", "ACTIVE");
+        body.put("status", status);
         body.put("holdMinutes", 10);
         body.put("maxSeatsPerHold", 8);
         body.put("merchantCode", t.merchantCode());
         body.put("merchantSecret", t.merchantSecret());
-        body.put("onlineSalesEnabled", on);
+        body.put("onlineSalesEnabled", onlineSales);
         var r = http.put("/internal/tenants/" + t.id(), body, internal());
         if (r.status() != 204) {
-            throw new IllegalStateException("đổi cờ bán online lỗi " + r.status() + " " + r.body());
+            throw new IllegalStateException("đồng bộ rạp lỗi " + r.status() + " " + r.body());
         }
     }
 

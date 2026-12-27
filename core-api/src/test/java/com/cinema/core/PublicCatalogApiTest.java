@@ -109,13 +109,6 @@ class PublicCatalogApiTest extends CoreTestBase {
     }
 
     @Test
-    void lockedTenantPublicIs403() {
-        http.patch("/api/v1/core/platform/tenants/" + tenant.id(), Map.of("status", "LOCKED"), com.cinema.testsupport.TestHttp.bearer(platform));
-        // resolver cache 30 giây: rạp mới tạo chưa từng được tra cứu nên đọc trạng thái mới
-        assertThat(pub("/cinemas").code()).isEqualTo("TENANT_LOCKED");
-    }
-
-    @Test
     void tenantInfoHasOnlineSalesEnabled() {
         assertThat(pub("/tenant").body().path("onlineSalesEnabled").asBoolean()).isTrue();
     }

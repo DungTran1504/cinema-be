@@ -2,7 +2,6 @@ package com.cinema.core.tenant;
 
 import com.cinema.common.tenant.ResolvedTenant;
 import com.cinema.common.tenant.TenantResolver;
-import com.cinema.common.tenant.TenantStatus;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -43,9 +42,8 @@ class CoreTenantResolver implements TenantResolver {
         if (e != null && e.expires().isAfter(now)) {
             return e.tenant();
         }
-        Optional<ResolvedTenant> t = jdbc.sql("select id, slug, status from tenant where slug = ?").param(slug)
-                .query((rs, i) -> new ResolvedTenant(rs.getObject("id", UUID.class), rs.getString("slug"),
-                        TenantStatus.valueOf(rs.getString("status"))))
+        Optional<ResolvedTenant> t = jdbc.sql("select id, slug from tenant where slug = ?").param(slug)
+                .query((rs, i) -> new ResolvedTenant(rs.getObject("id", UUID.class), rs.getString("slug")))
                 .optional();
         // Không cache kết quả "không có" để slug rác không làm phình bộ nhớ.
         t.ifPresent(found -> cache.put(slug, new Entry(t, now.plus(TTL))));

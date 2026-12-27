@@ -22,7 +22,9 @@ for p in "${PHASES[@]}"; do
   # Mỗi pha một suất riêng để ghế không cạn trước pha sau.
   "$EXP/lib/seed.sh" --room big > "$TMP/seed-$name.json"
   shows+=("$(jq -r .showtimeId "$TMP/seed-$name.json")")
-  echo "== pha $name: $("$EXP/lib/chaos.sh" set "$cfg")"
+  # Gán riêng: đặt trong echo thì mã lỗi của chaos.sh bị nuốt, pha chạy mà không có sự cố.
+  chaos=$("$EXP/lib/chaos.sh" set "$cfg")
+  echo "== pha $name: $chaos"
   PHASE=$name k6run e7-payment-chaos.js "$TMP/seed-$name.json" "$RAW/E7-$name-$TS.json" || reasons+=("ngưỡng k6 pha $name")
 done
 "$EXP/lib/chaos.sh" reset >/dev/null

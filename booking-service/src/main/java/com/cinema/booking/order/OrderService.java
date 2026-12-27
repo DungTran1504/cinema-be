@@ -13,6 +13,7 @@ import com.cinema.booking.tenant.TenantRefRepository;
 import com.cinema.common.db.Sql;
 import com.cinema.common.logging.LogFields;
 import com.cinema.common.tenant.TenantContext;
+import com.cinema.common.tenant.TenantStatus;
 import com.cinema.common.text.PhoneNumbers;
 import com.cinema.common.web.ApiException;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -189,7 +190,7 @@ public class OrderService {
             status.setRollbackOnly();
             return new Reservation(existing.get(), true, 0, null, 0);
         }
-        if (!tenant.onlineSalesEnabled()) {
+        if (tenant.status() == TenantStatus.LOCKED || !tenant.onlineSalesEnabled()) {
             throw HoldService.onlineSalesPaused();
         }
         if (!"ON_SALE".equals(locked.salesStatus()) || !locked.onlineSales()) {
