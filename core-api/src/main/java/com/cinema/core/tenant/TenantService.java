@@ -1,6 +1,7 @@
 package com.cinema.core.tenant;
 
 import com.cinema.common.crypto.Hashes;
+import com.cinema.common.db.Sql;
 import com.cinema.common.security.CinemaPrincipal;
 import com.cinema.common.security.Role;
 import com.cinema.common.tenant.TenantStatus;
@@ -13,12 +14,13 @@ import com.cinema.core.staff.IssuedStaff;
 import com.cinema.core.staff.StaffView;
 import com.cinema.core.sync.BookingSync;
 import com.cinema.core.sync.PaymockSync;
+import com.cinema.core.sync.PlatformStats;
 import com.cinema.core.sync.TenantSyncPayload;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Executors;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
@@ -163,28 +165,43 @@ public class TenantService {
         }
     }
 
-    @Transactional(readOnly = true)
+    /** Hỏi booking xong mới đọc DB, không @Transactional: booking treo thì không giữ kết nối nào chờ theo. */
     public List<TenantView> list() {
-        Map<UUID, Long> tickets;
-        try {
-            tickets = bookingSync.ticketsThisMonth();
-        } catch (RuntimeException e) {
-            tickets = null;
-        }
+        return list(stats());
+    }
+
+    List<TenantView> list(PlatformStats stats) {
         Map<UUID, Long> counts = cinemaCounts.all();
-        Map<UUID, Long> t = tickets == null ? null : new HashMap<>(tickets);
         return jdbc.sql("select * from tenant order by created_at").query((rs, i) -> {
             UUID id = rs.getObject("id", UUID.class);
             return new TenantView(id, rs.getString("name"), rs.getString("slug"), rs.getString("status"),
                     rs.getString("logo_url"), rs.getString("brand_color"), rs.getInt("hold_minutes"),
-                    rs.getInt("max_seats_per_hold"), counts.getOrDefault(id, 0L), t == null ? null : t.getOrDefault(id, 0L));
+                    rs.getInt("max_seats_per_hold"), counts.getOrDefault(id, 0L), stats == null ? null : stats.tenant(id).tickets(),
+                    Sql.instant(rs, "created_at"));
         }).list();
     }
 
-    @Transactional(readOnly = true)
     public TenantView view(UUID id) {
-        return list().stream().filter(v -> v.id().equals(id)).findFirst()
+        return view(id, stats());
+    }
+
+    TenantView view(UUID id, PlatformStats stats) {
+        return list(stats).stream().filter(v -> v.id().equals(id)).findFirst()
                 .orElseThrow(TenantService::notFound);
+    }
+
+    /** null khi booking-service không trả lời. */
+    PlatformStats stats() {
+        return orNull("booking-service", bookingSync::platformStats);
+    }
+
+    static <T> T orNull(String service, Supplier<T> call) {
+        try {
+            return call.get();
+        } catch (RuntimeException e) {
+            log.warn("Không lấy được số liệu của {}: {}", service, e.toString());
+            return null;
+        }
     }
 
     /** Đẩy cấu hình rạp (trạng thái, thời gian giữ ghế, merchant) sang booking-service, trong giao dịch của bên gọi. */

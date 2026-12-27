@@ -3,6 +3,7 @@ package com.cinema.core.support;
 import com.cinema.common.web.ApiException;
 import com.cinema.core.sync.BookingSync;
 import com.cinema.core.sync.InventoryPayload;
+import com.cinema.core.sync.PlatformStats;
 import com.cinema.core.sync.TenantSyncPayload;
 import java.util.List;
 import java.util.Map;
@@ -29,6 +30,9 @@ public class RecordingBookingSync implements BookingSync {
     private volatile String onlineSalesCode;
     private final AtomicReference<Runnable> beforeOpen = new AtomicReference<>();
     private final AtomicReference<Runnable> beforeUpsertTenant = new AtomicReference<>();
+    private final AtomicReference<Runnable> beforeStats = new AtomicReference<>();
+    private volatile PlatformStats stats;
+    private volatile boolean statsDown;
 
     public void reset() {
         tenants.clear();
@@ -42,6 +46,9 @@ public class RecordingBookingSync implements BookingSync {
         onlineSalesCode = null;
         beforeOpen.set(null);
         beforeUpsertTenant.set(null);
+        beforeStats.set(null);
+        stats = new PlatformStats(List.of(), 0, new PlatformStats.Payments(0, 0), null);
+        statsDown = false;
     }
 
     public void failNext() {
@@ -74,6 +81,20 @@ public class RecordingBookingSync implements BookingSync {
     /** Chạy một lần ở đầu upsertTenant, lúc core đã đọc rạp mà booking chưa nhận. */
     public void beforeUpsertTenant(Runnable action) {
         beforeUpsertTenant.set(action);
+    }
+
+    public void stats(PlatformStats value) {
+        stats = value;
+    }
+
+    /** Mọi lần hỏi số liệu từ đây tới reset() đều không có phản hồi. */
+    public void statsDown() {
+        statsDown = true;
+    }
+
+    /** Chạy một lần ở đầu platformStats. */
+    public void beforeStats(Runnable action) {
+        beforeStats.set(action);
     }
 
     private void maybeFail() {
@@ -135,8 +156,15 @@ public class RecordingBookingSync implements BookingSync {
     }
 
     @Override
-    public Map<UUID, Long> ticketsThisMonth() {
-        return Map.of();
+    public PlatformStats platformStats() {
+        Runnable action = beforeStats.getAndSet(null);
+        if (action != null) {
+            action.run();
+        }
+        if (statsDown) {
+            throw new ApiException(HttpStatus.BAD_GATEWAY, "SYNC_FAILED", "booking-service không phản hồi");
+        }
+        return stats;
     }
 
     public List<TenantSyncPayload> tenants() {

@@ -2,13 +2,13 @@ package com.cinema.core.sync;
 
 import com.cinema.common.time.CinemaTime;
 import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
@@ -45,15 +45,16 @@ class HttpBookingSync implements BookingSync {
     }
 
     @Override
-    public Map<UUID, Long> ticketsThisMonth() {
-        LocalDate first = CinemaTime.businessDate(clock.instant()).withDayOfMonth(1);
-        Map<String, Long> raw = InternalHttp.call(() -> client.get()
-                .uri(b -> b.path("/internal/stats/tickets").queryParam("from", CinemaTime.startOfDay(first)).build())
-                .retrieve().body(new ParameterizedTypeReference<Map<String, Long>>() { }));
-        Map<UUID, Long> result = new HashMap<>();
-        if (raw != null) {
-            raw.forEach((k, v) -> result.put(UUID.fromString(k), v));
-        }
-        return result;
+    public PlatformStats platformStats() {
+        Instant now = clock.instant();
+        LocalDate month = CinemaTime.businessDate(now).withDayOfMonth(1);
+        Instant from = CinemaTime.startOfDay(month);
+        Instant previousFrom = CinemaTime.startOfDay(month.minusMonths(1));
+        Instant sameMoment = previousFrom.plus(Duration.between(from, now));
+        Instant previousTo = sameMoment.isBefore(from) ? sameMoment : from;
+        return InternalHttp.call(() -> client.get()
+                .uri(b -> b.path("/internal/stats/platform").queryParam("from", from).queryParam("previousFrom", previousFrom)
+                        .queryParam("previousTo", previousTo).queryParam("since", now.minus(Duration.ofHours(24))).build())
+                .retrieve().body(PlatformStats.class));
     }
 }

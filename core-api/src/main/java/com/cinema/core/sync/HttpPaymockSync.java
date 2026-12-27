@@ -19,4 +19,9 @@ class HttpPaymockSync implements PaymockSync {
         InternalHttp.call(() -> client.put().uri("/internal/merchants/{code}", code)
                 .body(Map.of("name", name, "secret", secret)).retrieve().toBodilessEntity());
     }
+
+    @Override
+    public PaymockStats stats() {
+        return InternalHttp.call(() -> client.get().uri("/internal/stats").retrieve().body(PaymockStats.class));
+    }
 }

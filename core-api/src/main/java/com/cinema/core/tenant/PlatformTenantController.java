@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 @RestController
-@RequestMapping("/api/v1/core/platform/tenants")
+@RequestMapping("/api/v1/core/platform")
 class PlatformTenantController {
 
     record MerchantRequest(boolean regenerateSecret) {
@@ -29,38 +29,50 @@ class PlatformTenantController {
 
     private final TenantService tenants;
     private final OwnerService owners;
+    private final PlatformOverviewService overview;
 
-    PlatformTenantController(TenantService tenants, OwnerService owners) {
+    PlatformTenantController(TenantService tenants, OwnerService owners, PlatformOverviewService overview) {
         this.tenants = tenants;
         this.owners = owners;
+        this.overview = overview;
     }
 
-    @GetMapping
+    @GetMapping("/overview")
+    PlatformOverview overview() {
+        return overview.overview();
+    }
+
+    @GetMapping("/tenants")
     List<TenantView> list() {
         return tenants.list();
     }
 
-    @PostMapping
+    @GetMapping("/tenants/{id}")
+    TenantDetail detail(@PathVariable UUID id) {
+        return overview.detail(id);
+    }
+
+    @PostMapping("/tenants")
     ResponseEntity<CreatedTenant> create(@Valid @RequestBody CreateTenantRequest r) {
         return secret(HttpStatus.CREATED, tenants.create(r));
     }
 
-    @PatchMapping("/{id}")
+    @PatchMapping("/tenants/{id}")
     TenantView update(@PathVariable UUID id, @Valid @RequestBody UpdateTenantRequest r) {
         return tenants.update(id, r);
     }
 
-    @PostMapping("/{id}/logo")
+    @PostMapping("/tenants/{id}/logo")
     TenantView logo(@PathVariable UUID id, @RequestParam("file") MultipartFile file) throws IOException {
         return tenants.setLogo(id, file.getContentType(), file.getBytes());
     }
 
-    @PutMapping("/{id}/merchant")
+    @PutMapping("/tenants/{id}/merchant")
     ResponseEntity<MerchantView> merchant(@PathVariable UUID id, @RequestBody MerchantRequest r) {
         return secret(HttpStatus.OK, tenants.setMerchant(id, r.regenerateSecret()));
     }
 
-    @PostMapping("/{id}/owners/{userId}/temp-password")
+    @PostMapping("/tenants/{id}/owners/{userId}/temp-password")
     ResponseEntity<IssuedStaff> reissueOwnerPassword(@PathVariable UUID id, @PathVariable UUID userId) {
         return secret(HttpStatus.OK, owners.reissue(id, userId));
     }
