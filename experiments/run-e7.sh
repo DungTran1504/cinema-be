@@ -4,7 +4,9 @@
 set -euo pipefail
 source "$(dirname "$0")/lib/env.sh"
 TS=$(stamp); RAW="$DOCS/experiments/raw"; mkdir -p "$RAW"
-TMP=$(mktemp -d); trap 'rm -rf "$TMP"; "$EXP/lib/chaos.sh" reset >/dev/null 2>&1 || true' EXIT
+TMP=$(mktemp -d)
+# Đường nối rớt giữa chừng thì sự cố còn bật trên cổng thanh toán: phải nói ra.
+trap 'rm -rf "$TMP"; "$EXP/lib/chaos.sh" reset >/dev/null 2>&1 || echo "CHƯA tắt được sự cố ở cổng thanh toán: mở lại đường hầm rồi chạy TARGET=$TARGET chaos.sh reset" >&2' EXIT
 reasons=()
 PHASES=(
   'duplicate|{"duplicateCount":3}'

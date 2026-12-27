@@ -22,6 +22,11 @@ check "Helm 3 ⇒ không --force-conflicts (Helm 3 không có cờ này)" '! gre
 check "ghim --kube-context k3d-cinema" 'grep -q -- "--kube-context k3d-cinema" <<< "$A4"'
 rm -f "$TMP/args"; PATH="$TMP:$PATH" FAKE_HELM_VERSION=v4.3.3 ARGS_FILE="$TMP/args" KUBE_CONTEXT=cinema-gcp bash "$D/deploy.sh" booking-service abc123 k3d >/dev/null 2>&1; rc=$?
 check "env k3d mà KUBE_CONTEXT=cinema-gcp sót trong shell ⇒ dừng, không deploy lên GCP" '[ "$rc" != 0 ] && [ ! -f "$TMP/args" ]'
+gcp() { rm -f "$TMP/args"; PATH="$TMP:$PATH" FAKE_HELM_VERSION=v4.3.3 ARGS_FILE="$TMP/args" KUBE_CONTEXT=$1 bash "$D/deploy.sh" booking-service abc123 gcp >/dev/null 2>&1; [ -f "$TMP/args" ] && grep -o -- "--kube-context [^ ]*" "$TMP/args" || echo dừng; }
+check "env gcp: nhận cinema-gcp (máy quản trị) và default (runner trên node-1)" '[ "$(gcp cinema-gcp)" = "--kube-context cinema-gcp" ] && [ "$(gcp default)" = "--kube-context default" ]'
+for c in cluster-a k3d-cinema ""; do
+  check "env gcp mà KUBE_CONTEXT='$c' ⇒ dừng, không deploy nhầm cụm" '[ "$(gcp "$c")" = dừng ]'
+done
 check "image từ GHCR, owner viết thường" 'grep -q "image.repository=ghcr.io/owner/cinema-booking-service" <<< "$A4"'
 check "đường dev dùng image local" 'grep -q "image.repository=cinema/booking-service" <<< "$A3"'
 # SKIP_IF_OLDER=1 (deploy "bản mới nhất"): không ghi đè bản mới hơn đang chạy. Không bật: chỉ định tag cũ = quay về chủ động.

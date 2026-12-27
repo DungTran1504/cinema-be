@@ -45,4 +45,4 @@ Tài liệu (spec, kế hoạch, STATUS) nằm trong repo `cinema-be` ở `cinem
    - Deploy hỏng: `IMAGE_REGISTRY=ghcr.io/dungtran1504 deploy/deploy.sh payment-mock khong-ton-tai gcp` ⇒ thoát ≠ 0, `helm history` có dòng quay về, smoke vẫn PASS.
    - Không cần token GHCR (4 gói image public). Repo đã bật duyệt workflow từ mọi người ngoài, vì runner tự host trên repo public.
 4. Thí nghiệm `TARGET=gcp`: E4 → E6 → E3 → E5 → E10, rồi E1, E7; báo cáo `docs/experiments/E<n>.md`.
-5. Xong thí nghiệm: tắt VM; trước 12/02/2027 dọn theo RUNBOOK mục 5.
+5. Xong thí nghiệm: tắt VM; trước 12/02/2027 dọn theo RUNBOOK mục 7.

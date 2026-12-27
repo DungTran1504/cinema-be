@@ -10,7 +10,12 @@ case $env in
     ctx=k3d-cinema
     [ -z "${KUBE_CONTEXT:-}" ] || [ "$KUBE_CONTEXT" = "$ctx" ] || { echo "KUBE_CONTEXT=$KUBE_CONTEXT không phải cụm k3d ($ctx)" >&2; exit 2; }
     ;;
-  *) ctx=${KUBE_CONTEXT:?cần KUBE_CONTEXT cho môi trường $env} ;;
+  # Máy còn context của việc khác: chỉ nhận cụm GCP của dự án (runner trên node-1 dùng tên "default" của k3s).
+  gcp)
+    ctx=${KUBE_CONTEXT:?cần KUBE_CONTEXT cho môi trường $env}
+    case $ctx in cinema-gcp|default) ;; *) echo "KUBE_CONTEXT=$ctx không phải cụm GCP (cinema-gcp)" >&2; exit 2 ;; esac
+    ;;
+  *) echo "môi trường lạ: $env (k3d|gcp)" >&2; exit 2 ;;
 esac
 if [ -n "${IMAGE_REGISTRY:-}" ]; then
   repo="$(printf '%s' "$IMAGE_REGISTRY" | tr '[:upper:]' '[:lower:]')/cinema-$svc"
