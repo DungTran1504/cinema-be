@@ -5,4 +5,4 @@ hpa:
   cpuPercent: 70
 tolerationSeconds: 30
 ingress:
-  hosts: [admin.DOMAIN, "*.DOMAIN"]
+  hosts: [admin.dungttt.dpdns.org, "*.dungttt.dpdns.org"]
