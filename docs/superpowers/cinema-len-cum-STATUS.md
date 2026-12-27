@@ -7,7 +7,7 @@ Kế hoạch: `plans/2026-12-26-cinema-fe-len-cum.md`. Bốn câu đã chốt th
 | 1–4 cinema-fe | cinema-fe#17, merge 27/12 (main `8029e75`) |
 | 5 cinema-be | cinema-be#38, merge 27/12 |
 | 6 cinema-infra | cinema-infra#6, merge 27/12 |
-| 7 diễn tập k3d | **đạt 27/12**; lỗi tìm ra sửa ở cinema-fe#18 |
+| 7 diễn tập k3d | **đạt 27/12**; lỗi tìm ra sửa ở cinema-fe#18, merge 27/12 (main `81c49a6`) |
 | 8–11 cụm GCP | chưa bắt đầu |
 
 ## Task 7 — diễn tập trên k3d
