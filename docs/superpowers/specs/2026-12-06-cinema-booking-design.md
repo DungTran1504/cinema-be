@@ -56,7 +56,7 @@ Bài toán được chọn vì hội tụ cả hai mặt: giao diện trực qua
 
 ## 3. Ràng buộc
 
-- **Ngân sách:** gói dùng thử Google Cloud 300 USD, đã kích hoạt, **hết hạn khoảng 14/02/2027**. Hết hạn mà không nâng cấp thì tài khoản dùng thử tự đóng. Mọi phần mềm phải miễn phí/mã nguồn mở; dịch vụ ngoài chỉ dùng gói miễn phí (Cloudflare, GitHub, GHCR). Chi phí túi duy nhất: tên miền.
+- **Ngân sách:** gói dùng thử Google Cloud 300 USD, đã kích hoạt, **hết hạn 10/02/2027**. Hết hạn mà không nâng cấp thì tài khoản dùng thử tự đóng. Mọi phần mềm phải miễn phí/mã nguồn mở; dịch vụ ngoài chỉ dùng gói miễn phí (Cloudflare, GitHub, GHCR). Chi phí túi duy nhất: tên miền.
 - **Lịch:** Tết Đinh Mùi 06/02/2027 ⇒ các thí nghiệm trên cụm phải xong trước ~03/02/2027.
 - **Người làm:** một người, code chủ yếu bằng AI.
 - **Ngôn ngữ:** backend Java Spring Boot (người làm thạo nhất). Frontend Angular.
@@ -336,9 +336,9 @@ Mỗi thí nghiệm lưu ảnh chụp Grafana, bản tóm tắt k6 và nhận x�
 | **Cổng lên cụm** — mục tiêu 11/01, **muộn nhất 20/01** | Điều kiện: demo trọn vòng chạy được trên local (rạp tạo suất → online + quầy tranh ghế → trả tiền → soát vé). Quá 20/01 mà chưa đạt thì vẫn lên cụm với phần đã có và làm nốt demo song song trên local — nếu không sẽ mất trắng giai đoạn cụm lẫn tín dụng. *(Lựa chọn của mình.)* | — |
 | ~1 tuần sau cổng | Dựng cụm: 3 VM, k3s HA, CNPG, Redis Sentinel, Cloudflare Tunnel, runner tự host, Alloy; VM4 giám sát; deploy | GCP |
 | còn lại đến 03/02 | Thí nghiệm hạ tầng theo thứ tự E4 → E6 → E3 → E5 → E10; chạy lại nhanh E1, E7; sửa lỗi, đo lại; tổng hợp báo cáo. Xong thì tắt VM (chỉ còn trả tiền đĩa) | GCP |
-| trước 12/02 | Sao lưu dữ liệu + bảng điều khiển, **xóa tài nguyên GCP** trước khi tín dụng hết hạn (~14/02) | GCP |
+| trước 08/02 | Sao lưu dữ liệu + bảng điều khiển, **xóa tài nguyên GCP** trước khi tín dụng hết hạn (10/02) | GCP |
 
-**Ước tính chi phí** (giá vùng Singapore, chạy 24/7): cụm 3 VM + VM4 + đĩa + IP ≈ 55–60 USD/tuần ⇒ lên cụm 11/01 và chạy đến 03/02 ≈ **190 USD** (lên muộn thì ít hơn); tắt VM4 và tắt cụm ban đêm những hôm không thí nghiệm thì còn ~130 USD. Ngoài tín dụng: tên miền ~1–2 USD năm đầu (gia hạn ~10–15 USD/năm). Sau 14/02, giữ cụm chạy sẽ tốn tiền thật ~200–250 USD/tháng.
+**Ước tính chi phí** (giá vùng Singapore, chạy 24/7): cụm 3 VM + VM4 + đĩa + IP ≈ 55–60 USD/tuần ⇒ lên cụm 11/01 và chạy đến 03/02 ≈ **190 USD** (lên muộn thì ít hơn); tắt VM4 và tắt cụm ban đêm những hôm không thí nghiệm thì còn ~130 USD. Ngoài tín dụng: tên miền ~1–2 USD năm đầu (gia hạn ~10–15 USD/năm). Sau 10/02, giữ cụm chạy sẽ tốn tiền thật ~200–250 USD/tháng.
 
 ## 18. Để lại cho người dựng
 

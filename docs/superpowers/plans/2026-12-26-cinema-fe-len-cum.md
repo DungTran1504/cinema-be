@@ -51,7 +51,7 @@ Vì vậy phần "nâng cấp có dữ liệu cũ" chỉ xảy ra trên k3d. Tr�
 
 **Đã chốt 26/12, cả bốn câu theo đề xuất** (người dùng: "Duyệt theo đề xuất"). Task 8 trở đi vẫn chờ người dùng nói "lên cụm".
 
-1. **Lên cụm sớm hơn 11/01 nếu xong sớm (Task 8).** Đề xuất: **có, sớm nhất 05/01**, khi diễn tập k3d đạt và phần Cloudflare, GCP của bạn đã xong. Đường GCP chưa chạy lần nào nên cần ngày dự phòng, và tín dụng không dùng thì 14/02 cũng mất. Chạy từ 05/01 đến 03/02 ước 230–250 USD, so với khoảng 190 USD nếu lên đúng 11/01. Điều kiện: số dư tín dụng còn từ 270 USD. Ít hơn thì giữ 11/01 và tắt máy ban đêm.
+1. **Lên cụm sớm hơn 11/01 nếu xong sớm (Task 8).** Đề xuất: **có, sớm nhất 05/01**, khi diễn tập k3d đạt và phần Cloudflare, GCP của bạn đã xong. Đường GCP chưa chạy lần nào nên cần ngày dự phòng, và tín dụng không dùng thì 10/02 cũng mất. Chạy từ 05/01 đến 03/02 ước 230–250 USD, so với khoảng 190 USD nếu lên đúng 11/01. Điều kiện: số dư tín dụng còn từ 270 USD. Ít hơn thì giữ 11/01 và tắt máy ban đêm.
 2. **Trang quản trị nền tảng đặt sau Cloudflare Access (Task 6, 10).** Đề xuất: **có**, theo email của bạn, giống Grafana. Trang này chỉ mình bạn dùng mà tạo và khóa được mọi rạp. Giới hạn cần biết: Access chỉ che trang; API của nó vẫn gọi được qua tên miền khác nếu ai có mật khẩu của bạn. Trang quản trị rạp (`admin.<miền>`) để ngoài Access, vì nhân viên rạp phải vào được.
 3. **Trang khách trong thời gian thử (Task 2).** Đề xuất: **mở công khai, chặn máy tìm kiếm**. Ai có link thì xem và đặt thử được, không có tiền thật; bạn thử trên điện thoại hay gửi link cho người khác đều dễ. Không đồng ý ⇒ đặt cả `*.<miền>` sau Access, thêm khoảng nửa task vì script kiểm phải đi đường khác.
 4. **Tôi được tự làm tới đâu.** Đề xuất:
@@ -69,7 +69,7 @@ Vì vậy phần "nâng cấp có dữ liệu cũ" chỉ xảy ra trên k3d. Tr�
 - **`style-src` có `'unsafe-inline'`**: Angular chèn style của component lúc chạy. Dùng nonce thì mỗi lượt phải sinh lại `index.html`, trong khi thứ cần chặn là script lạ, và script đã chặn hẳn.
 - **Độ ưu tiên router viết rõ trong chart.** Cách Traefik xếp host cụ thể và host `*` khác nhau giữa các bản: 3.6.0 cho `*` thắng `admin`, còn 3.7.19 (bản trong k3s đang ghim) thì ngược lại.
 - **Cụm thật bắt đầu trống**, rồi nạp hai rạp mẫu với mật khẩu sinh ngẫu nhiên; không chuyển dữ liệu thử ở máy bạn lên.
-- **Chưa bật HSTS**, chỉ bật `Always Use HTTPS` ở Cloudflare, vì tên miền này có thể bị bỏ sau 12/02.
+- **Chưa bật HSTS**, chỉ bật `Always Use HTTPS` ở Cloudflare, vì tên miền này có thể bị bỏ sau 08/02.
 
 ## Việc bạn phải tự bấm
 
@@ -79,7 +79,7 @@ Phần A nên xong trước **05/01**; A1 và A3 có thể mất vài ngày ch�
 
 | # | Việc | Ở đâu |
 |---|---|---|
-| A1 | Xem số dư, ngày hết tín dụng; hạn mức vCPU vùng `asia-southeast1` (cần 8, gói dùng thử thường chặn đúng ở 8), 4 IP ngoài, 180 GB đĩa. Bật Compute Engine API và IAP API | Google Cloud Console |
+| A1 | Xem số dư, ngày hết tín dụng; hạn mức vCPU vùng `asia-southeast1` (cần 8, gói dùng thử thường chặn đúng ở 8), 4 IP ngoài, 180 GB đĩa. Bật Compute Engine API và IAP API. **Xong 27/12**, số liệu ở `cinema-len-cum-STATUS.md` | Google Cloud Console |
 | A2 | Cài và đăng nhập: `brew install --cask gcloud-cli`, `gcloud auth login`, `gcloud config set project <id>` | Máy bạn |
 | A3 | Mua tên miền (khoảng 1–2 USD năm đầu, **tắt tự gia hạn**), chuyển DNS về Cloudflare, chờ `Active`. Tên miền sẽ nằm công khai trong git | Mục 1 |
 | A4 | Hai tunnel và tên miền của chúng; bucket R2 và khóa | Mục 2, 3, 5 |
@@ -98,7 +98,7 @@ A7 phải xong **trước lần khởi động đầu tiên** của `core-api`: 
 
 **C. Sau khi lên** (Task 10 gửi kèm link): mua vé bằng Safari trên iPhone và Chrome trên Android; quét vé bằng camera điện thoại ở `admin.<miền>/soat-ve`; in thử máy in nhiệt nếu có; đăng nhập `platform.<miền>` và Grafana qua Access.
 
-**D. Trước 12/02:** xóa tài nguyên theo `gcp/RUNBOOK.md` mục 7 (mở màn hình thanh toán kiểm lại đã hết phí).
+**D. Trước 08/02** (tín dụng hết 10/02/2027): xóa tài nguyên theo `gcp/RUNBOOK.md` mục 7 (mở màn hình thanh toán kiểm lại đã hết phí).
 
 **Chi phí:** tên miền 1–2 USD; GCP 55–60 USD mỗi tuần, trừ vào tín dụng; Cloudflare, R2, GitHub trong gói miễn phí.
 
@@ -113,7 +113,7 @@ A7 phải xong **trước lần khởi động đầu tiên** của `core-api`: 
 | 1–2 ngày sau | Task 10–11: giao diện, vòng demo, bàn giao |
 | **20/01** | Muộn nhất. Tới lúc đó giao diện chưa sẵn sàng thì vẫn dựng cụm với backend (Task 8–9); thí nghiệm không cần giao diện (spec §5.9) |
 | Tới 03/02 | Thí nghiệm của kế hoạch 5, rồi tắt máy |
-| Trước 12/02 | Xóa tài nguyên GCP |
+| Trước 08/02 | Xóa tài nguyên GCP (tín dụng hết 10/02) |
 
 ## Đường vào
 
@@ -418,4 +418,4 @@ A7 phải xong **trước lần khởi động đầu tiên** của `core-api`: 
 
 - [ ] **Step 1:** STATUS ghi: tag đang chạy của bảy phần, thời gian từng bước, thời gian migration, lỗi tìm ra và PR sửa, việc chưa kiểm được, chi phí tới hôm đó (người dùng xem ở trang Billing).
 - [ ] **Step 2:** `cinema-plan5-STATUS.md`: đánh dấu bước 1–3 xong, thí nghiệm bắt đầu từ E4. Nhắc: mỗi lần tắt máy ban đêm rồi bật lại thì chạy `gcp/power.sh start all`, mở lại đường hầm, `smoke-web.sh`.
-- [ ] **Step 3:** Commit, push, mở PR `Lên cụm: kết quả diễn tập k3d và cụm GCP`. Báo người dùng: link ba trang, việc còn lại của người dùng, ngày phải xóa tài nguyên (**trước 12/02/2027**).
+- [ ] **Step 3:** Commit, push, mở PR `Lên cụm: kết quả diễn tập k3d và cụm GCP`. Báo người dùng: link ba trang, việc còn lại của người dùng, ngày phải xóa tài nguyên (**trước 08/02/2027**).

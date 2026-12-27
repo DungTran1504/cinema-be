@@ -10,6 +10,22 @@ Kế hoạch: `plans/2026-12-26-cinema-fe-len-cum.md`. Bốn câu đã chốt th
 | 7 diễn tập k3d | **đạt 27/12**; lỗi tìm ra sửa ở cinema-fe#18, merge 27/12 (main `81c49a6`) |
 | 8–11 cụm GCP | chưa bắt đầu |
 
+**Tín dụng GCP hết 10/02/2027; xóa tài nguyên trước 08/02.**
+
+## Việc A của người dùng
+
+**A1 xong 27/12** (xem trên Console):
+
+| Mục | Cần | Có |
+|---|---|---|
+| Tín dụng | từ 270 USD | còn 100%, 7.754.701 đ (khoảng 300 USD) |
+| CPU vùng `asia-southeast1` / toàn dự án | 8 | 32 / 12 |
+| Đĩa SSD | 180 GB | 250 GB |
+| IP ngoài | 4 | 4, không dư cho máy thứ năm |
+| Compute Engine API, IAP API | bật | đã bật |
+
+A2–A8 chưa xác nhận.
+
 ## Task 7 — diễn tập trên k3d
 
 **Step 1 — chuẩn bị (đạt).** Ổ còn 16 GB. Cụm bật lại sau 9 ngày tắt, đang chạy `0109ad9eba63`. `verify-postgres.sh`, `verify-redis.sh quick`: `PASS`. Trước khi nâng: 1.759 đơn `PAID`, 255 `CANCELLED`, 145 `EXPIRED`; 2.156 vé `VALID`, 8 `USED`; 42 rạp; bốn bất biến đều 0.

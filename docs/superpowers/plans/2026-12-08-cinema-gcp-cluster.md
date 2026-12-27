@@ -198,5 +198,5 @@
 **Files:**
 - Create: `cinema-infra/gcp/RUNBOOK.md`; Modify: `docs/superpowers/cinema-plan4-STATUS.md` → thêm mục kế hoạch 5 (hoặc file `cinema-plan5-STATUS.md`)
 
-- [ ] **Step 1:** RUNBOOK: dựng (`up.sh`), bật/tắt (`power.sh`, tắt VM4 khi không thí nghiệm, tắt cụm ban đêm), chi phí ước (spec §17), sao lưu/khôi phục (khôi phục thử từ R2 vào cụm mới bằng `bootstrap.recovery`), xử lý sự cố thường gặp (đường hầm IAP rớt, runner offline), **dọn trước 12/02/2027** (`destroy.sh`, xóa bucket R2 nếu không giữ).
+- [ ] **Step 1:** RUNBOOK: dựng (`up.sh`), bật/tắt (`power.sh`, tắt VM4 khi không thí nghiệm, tắt cụm ban đêm), chi phí ước (spec §17), sao lưu/khôi phục (khôi phục thử từ R2 vào cụm mới bằng `bootstrap.recovery`), xử lý sự cố thường gặp (đường hầm IAP rớt, runner offline), **dọn trước 08/02/2027** (`destroy.sh`, xóa bucket R2 nếu không giữ).
 - [ ] **Step 2:** file STATUS kế hoạch 5 (đã code gì, đã kiểm gì, thứ tự chạy thật); `git add -A`.
