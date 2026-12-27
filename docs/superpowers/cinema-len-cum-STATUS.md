@@ -1,0 +1,66 @@
+# Lên cụm — trạng thái
+
+Kế hoạch: `plans/2026-12-26-cinema-fe-len-cum.md`. Bốn câu đã chốt theo đề xuất 26/12; Task 8 trở đi chờ người dùng nói "lên cụm".
+
+| Task | Trạng thái |
+|---|---|
+| 1–4 cinema-fe | cinema-fe#17, merge 27/12 (main `8029e75`) |
+| 5 cinema-be | cinema-be#38, merge 27/12 |
+| 6 cinema-infra | cinema-infra#6, merge 27/12 |
+| 7 diễn tập k3d | **đạt 27/12**; lỗi tìm ra sửa ở cinema-fe#18 |
+| 8–11 cụm GCP | chưa bắt đầu |
+
+## Task 7 — diễn tập trên k3d
+
+**Step 1 — chuẩn bị (đạt).** Ổ còn 16 GB. Cụm bật lại sau 9 ngày tắt, đang chạy `0109ad9eba63`. `verify-postgres.sh`, `verify-redis.sh quick`: `PASS`. Trước khi nâng: 1.759 đơn `PAID`, 255 `CANCELLED`, 145 `EXPIRED`; 2.156 vé `VALID`, 8 `USED`; 42 rạp; bốn bất biến đều 0.
+
+- `k3d cluster start cinema` báo `Address already in use`: container `k3d-cinema-tools` còn sót lên trước và chiếm IP cố định `172.24.0.2` của bộ cân bằng tải. Chữa: `docker stop k3d-cinema-tools && docker start k3d-cinema-serverlb`.
+
+**Step 2 — nâng backend lên `66a04055d7e0` (đạt).** Vòng đo 5 lượt mỗi giây vào danh sách phim và sơ đồ ghế, tổng 3.096 lượt:
+
+| # | Dịch vụ | Thời gian | Lỗi | Migration mới, chậm nhất |
+|---|---|---|---|---|
+| 1 | `booking-service` | 22 giây | 0 | V3–V9, 6 ms |
+| 2 | `payment-mock` | 12 giây | 0 | V2–V3, 12 ms |
+| 3 | `core-api` | 12 giây | 1 lượt 500 | V6–V10, 5 ms |
+| 4 | `realtime-gateway` | 22 giây | 0 | không có |
+
+Sau mỗi lần 60 giây: 0 lỗi, 0 dòng log `ERROR`. Lượt chậm nhất 285 ms. Dữ liệu ở đây ít (khoảng 2.000 đơn), nên thời gian khóa bảng không đại diện cho bảng lớn.
+
+**Step 3 — kiểm backend (đạt).** Số đơn, tiền, vé, rạp khớp từng dòng với trước khi nâng; bất biến vẫn 0; `smoke-cluster.sh k3d` `PASS`. Không có phim ngừng chiếu nào còn suất mở bán, nên không phải lưu lại phim.
+
+**Step 4 — giao diện (đạt).** Image chính thức `8029e759c7af` (amd64, arm64, kéo ẩn danh được), mỗi app 5 giây. `seed-cluster.sh k3d` chạy nhiều lần không lỗi. `smoke-web.sh`: 19 phép kiểm đạt. Lần cài đầu tiên có thể gặp 503 trong một hai giây, vì Traefik chưa kịp thấy pod.
+
+**Step 5 — vòng demo (đạt cả sáu bước).** Chrome, máy tính 1440×900 và điện thoại 390×844:
+- Rạp mới mở được ngay sau khi tạo. Quầy giữ ghế thì trang khách đổi màu sau 14–49 ms. Giành cùng một ghế 4 lần, lần nào cũng đúng một bên được.
+- Trả tiền qua cổng thật, về trang vé sau 2,1 giây; lưu ảnh vé, in vé 80 mm (kiểm qua PDF), camera giả quét ảnh vé: hợp lệ rồi đã dùng.
+- Khóa rạp: ngừng bán, vé cũ vẫn xem được; mở khóa bán lại ngay.
+- WebSocket để yên hơn 2 phút vẫn cập nhật.
+
+**Step 6 — CSP (đạt).** 0 vi phạm, 0 lỗi 5xx, 0 `pageerror` ở cả ba app. 20 lỗi console đều do kịch bản gây ra (409 khi giành ghế, 404 khi mở rạp chưa có hoặc file bản cũ).
+
+**Step 7 — thay bản lúc có khách (đạt).**
+- Khách giữ hai ghế, thay bản, bấm tiếp: trang tự tải lại, tới màn thanh toán bản mới sau khoảng 130 ms, hai ghế và đồng hồ còn nguyên (cả khi mất cookie giữ pod).
+- Khách mới mở trang trong lúc thay bản, 6 lần thay, 2 pod: có cookie `cb-web` thiếu file 0/1.056 lượt; không có cookie 220/1.074 lượt. Trước khi có cookie, lỗi này là trang trắng.
+
+**Step 8 — quay lui (đạt).**
+- `booking-service` về `4419d8a692fd` trên DB đã có V9: chạy được, Flyway báo DB mới hơn và bỏ qua. Đưa lại bản mới, rồi thử tag không tồn tại: Helm tự quay về. Cả ba lượt: 0 lỗi trên 987 lượt gọi.
+- `booking-web` đổi qua lại hai bản, và tag không tồn tại: tự quay về, trang vẫn chạy.
+
+**Step 9 — sức chứa (đạt).** Pod giao diện dùng 2–4 Mi RAM.
+
+### Lỗi tìm ra
+
+| Lỗi | Xử lý |
+|---|---|
+| Vé tách in mã của cả đơn; gõ tay mã đó là soát luôn vé người đi cùng | cinema-fe#18 |
+| Lịch chiếu hở nền bên phải khi khung rộng hơn trục giờ | cinema-fe#18 |
+| Thẻ phim trên điện thoại: thể loại dài xuống dòng thì dấu chấm nằm trơ cuối dòng trên | để lại, đúng bản thiết kế |
+
+### Chưa kiểm được ở đây
+
+- Safari, điện thoại và camera thật, máy in nhiệt thật.
+- Nhiều bản Traefik (GCP có 3): cập nhật lệch nhau vài trăm mili giây thì khách mới vẫn có thể gặp trang trắng, tải lại là hết. Nút chết đột ngột: khách đang gắn với pod ở nút đó lỗi khoảng 20 giây (ước tính).
+- Tên miền gốc `X/`, Cloudflare, Access.
+- Workflow `deploy` của `cinema-fe` (chưa có runner).
+- Thay bản lúc nhân viên đang dùng hai app quản trị: chỉ có câu báo tải lại trang, không tự tải.
