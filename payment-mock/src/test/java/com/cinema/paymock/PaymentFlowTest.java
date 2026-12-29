@@ -69,7 +69,7 @@ class PaymentFlowTest extends PaymockTestBase {
     @Test
     void payPageFollowsGatewayDesign() throws Exception {
         var p = create(createBody(190_000, "MX-7K3Q9P", "Vé xem phim · 2 ghế"));
-        assertThat(page(p.text("paymentId"))).contains("Môi trường thử nghiệm — không trừ tiền thật", "«Tên nền tảng» Pay", "Thanh toán cho",
+        assertThat(page(p.text("paymentId"))).contains("Môi trường thử nghiệm — không trừ tiền thật", "CineOn Pay", "Thanh toán cho",
                 "Rạp Mây Xanh", "190.000 ₫", "MX-7K3Q9P", "Vé xem phim · 2 ghế", "Giao dịch hết hạn sau", "Thanh toán thành công",
                 "Thanh toán thất bại", "Hủy và quay về rạp", "/assets/tokens.css");
     }
