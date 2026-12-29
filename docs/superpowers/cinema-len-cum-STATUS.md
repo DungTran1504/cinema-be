@@ -24,7 +24,7 @@ Kế hoạch: `plans/2026-12-26-cinema-fe-len-cum.md`. Bốn câu đã chốt th
 | IP ngoài | 4 | 4, không dư cho máy thứ năm |
 | Compute Engine API, IAP API | bật | đã bật |
 
-A2–A8 chưa xác nhận.
+**Tới 29/12:** A2, A3, A6, A8 xong; A5 bỏ (không dùng Access). A4: hai tunnel đã tạo, còn chờ người dùng chép token vào `gcp.env`. A7 (sinh lại hai mật khẩu) chưa làm.
 
 ## Task 7 — diễn tập trên k3d
 
