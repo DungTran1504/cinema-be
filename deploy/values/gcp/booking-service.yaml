@@ -5,7 +5,7 @@ hpa:
   cpuPercent: 70
 tolerationSeconds: 30
 ingress:
-  hosts: [admin.DOMAIN, "*.DOMAIN"]
+  hosts: [admin.dungttt.dpdns.org, "*.dungttt.dpdns.org"]
 config:
   management:
     endpoints:
@@ -15,7 +15,7 @@ config:
   cinema:
     booking:
       allowed-return-url-prefixes:
-        - https://{slug}.DOMAIN/
+        - https://{slug}.dungttt.dpdns.org/
         - cinemaapp://
     # CHẾ ĐỘ THÍ NGHIỆM (giai đoạn lab): nới giới hạn cho VM4 bắn k6. TẮT KHI BÁN.
     ratelimit:

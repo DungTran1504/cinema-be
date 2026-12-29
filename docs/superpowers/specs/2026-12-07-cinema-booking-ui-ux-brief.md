@@ -45,7 +45,7 @@ Phần mềm bán vé xem phim cho **nhiều rạp dùng chung một hệ thốn
 - **`cinema-admin`, `platform-admin`, Bán tại quầy:** **nền sáng**, trung tính, mật độ thông tin cao, rõ ràng kiểu công cụ làm việc. Màn Soát vé: nền tối, tương phản cao.
 - **Trước khi đi tiếp, đưa 2 hướng phong cách khác nhau cho màn Chọn ghế** (ví dụ: một hướng tối giản/hiện đại, một hướng giàu cảm xúc/điện ảnh) để chọn một.
 - **Không bắt chước thương hiệu có thật** (CGV, Lotte Cinema, Galaxy, BHD, Beta, VNPay, MoMo…). Tên rạp, tên phim, poster đều **giả tưởng**; poster dùng ảnh minh họa trừu tượng/gradient, không dùng poster phim thật.
-- Tên nền tảng: chưa có — dùng chữ giữ chỗ **«Tên nền tảng»**.
+- Tên nền tảng: **CineOn** (chốt 29/12/2026), ô chữ `CO`; bản vẽ cũ còn ghi «Tên nền tảng».
 
 ## 5. Hệ thống thiết kế
 
