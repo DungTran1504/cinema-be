@@ -8,7 +8,8 @@ Kế hoạch: `plans/2026-12-26-cinema-fe-len-cum.md`. Bốn câu đã chốt th
 | 5 cinema-be | cinema-be#38, merge 27/12 |
 | 6 cinema-infra | cinema-infra#6, merge 27/12 |
 | 7 diễn tập k3d | **đạt 27/12**; lỗi tìm ra sửa ở cinema-fe#18, merge 27/12 (main `81c49a6`) |
-| 8–11 cụm GCP | chưa bắt đầu |
+| 8 kiểm trước khi dựng | **đạt 30/12** |
+| 9–11 cụm GCP | chưa bắt đầu, chờ người dùng nói "lên cụm" (từ 05/01) |
 
 **Tín dụng GCP hết 10/02/2027; xóa tài nguyên trước 08/02.**
 
@@ -24,7 +25,18 @@ Kế hoạch: `plans/2026-12-26-cinema-fe-len-cum.md`. Bốn câu đã chốt th
 | IP ngoài | 4 | 4, không dư cho máy thứ năm |
 | Compute Engine API, IAP API | bật | đã bật |
 
-**Tới 29/12:** A2, A3, A6, A8 xong; A5 bỏ (không dùng Access). A4: hai tunnel đã tạo, còn chờ người dùng chép token vào `gcp.env`. A7 (sinh lại hai mật khẩu) chưa làm.
+**Tới 30/12: xong hết.** A5 bỏ (không dùng Access). A4: người dùng đã chép hai token và tự kiểm đúng đường hầm. A7: đã sinh lại hai mật khẩu.
+
+## Task 8 — kiểm trước khi dựng (30/12, đạt)
+
+Không tạo gì trên GCP.
+
+- **Step 1.** Hạn mức còn nguyên (CPU vùng 32, toàn dự án 12; IP 4; SSD 250 GB), thanh toán gắn với project, chưa có máy, đĩa, IP hay kho nào. IAM API chưa bật, `up.sh` tự bật. NS của tên miền là Cloudflare; sáu địa chỉ có bản ghi, trả 530 vì cụm chưa chạy. Cả ba repo bắt duyệt workflow của người ngoài.
+- **Step 2.** `DRY_RUN=1 gcp/up.sh` mã 0: một kho, bốn máy, ba vùng `asia-southeast1-a/b/c`; không in bí mật.
+- **Step 3.** Tên miền đã điền từ trước (cinema-be#39, cinema-fe#19). `test-render.sh` với Helm 4.3.3: 39 và 72 OK, 0 SAI, không còn chữ `DOMAIN`. `cinema-infra`: 11, 55, 64 OK.
+- **Image có sẵn trên GHCR:** `core-api`, `booking-service`, `realtime-gateway` ở `ef017aeedc70`; `payment-mock` ở `221b503d0b1e`; ba app giao diện ở `ea64a9f1c26f`.
+- **Lưu ý khi dựng:** máy có hai bản Helm và shell lấy bản cũ 3.12.3 trước. Chạy `export PATH="/opt/homebrew/bin:$HOME/.local/bin:$PATH"` rồi `scripts/check-tools.sh` trước `up.sh`.
+- **Chưa kiểm được:** số dư tín dụng (chỉ xem trên Console, lần cuối 27/12 còn 100%).
 
 ## Task 7 — diễn tập trên k3d
 
