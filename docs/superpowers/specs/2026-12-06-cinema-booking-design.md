@@ -85,7 +85,7 @@ Khách / Thu ngân / Soát vé / Quản trị rạp / Quản trị nền tảng
             ▼
   Cloudflare (DNS, TLS *.<domain>, Tunnel)  ◄── kết nối ra ──  cloudflared ×3 (mỗi VM một bản)
                                                                      │
-┌────────────── Cụm k3s HA — asia-southeast1, 3 VM ở 3 zone ─────────┼──────────────┐
+┌────────────── Cụm k3s HA — asia-southeast1, 3 VM ở 2 zone ─────────┼──────────────┐
 │ Traefik                                                                           │
 │   <rạp>.<domain>     /           → booking-web (nginx)                            │
 │                      /api/v1/core/**    → core-api ×3                             │
@@ -258,7 +258,7 @@ Mã QR chứa `ticketId` + chữ ký HMAC. Quét ⇒ `UPDATE ticket SET status='
 | VM1, VM2, VM3 | e2-standard-2 (2 vCPU, 8 GB), đĩa 50 GB pd-balanced, Ubuntu LTS | Nút k3s (vừa điều khiển vừa chạy ứng dụng) | Từ tuần dựng cụm đến hết thí nghiệm |
 | VM4 | e2-medium (2 vCPU, 4 GB) | k6, Prometheus, Loki, Grafana (Docker Compose) | Khi thí nghiệm |
 
-- Vùng **asia-southeast1 (Singapore)**, **3 VM ở 3 zone khác nhau** ⇒ chịu được mất một zone. *(Lựa chọn của mình.)*
+- Vùng **asia-southeast1 (Singapore)**, **3 VM ở 2 zone** (b, b, c) ⇒ chịu được mất một máy, **không** chịu được mất zone b. Thiết kế đầu là 3 zone; ngày 30/12 zone a hết ổ đĩa SSD nên người dùng chọn dựng ở hai zone còn lại.
 - IP ngoài tạm thời để VM ra internet (kéo image, `cloudflared`). Tường lửa **chặn mọi kết nối vào từ internet**; SSH qua IAP. Không mở cổng web nào — mọi truy cập vào đi qua Cloudflare Tunnel.
 - **k3s HA:** 3 server, etcd nhúng; tắt ServiceLB; giữ Traefik; lưu trữ local-path.
 - **PostgreSQL:** CloudNativePG, 3 instance (mỗi nút một), **≥1 bản phụ đồng bộ** — giao dịch chỉ xác nhận khi đã có ở ít nhất một bản phụ. Ứng dụng nối qua service `-rw` (luôn trỏ bản chính) và tự thử lại khi mất kết nối lúc đổi bản chính. Sao lưu (base backup + WAL) lên **Cloudflare R2** (gói miễn phí 10 GB, tương thích S3). *(Lựa chọn của mình.)*

@@ -9,7 +9,8 @@ Kế hoạch: `plans/2026-12-26-cinema-fe-len-cum.md`. Bốn câu đã chốt th
 | 6 cinema-infra | cinema-infra#6, merge 27/12 |
 | 7 diễn tập k3d | **đạt 27/12**; lỗi tìm ra sửa ở cinema-fe#18, merge 27/12 (main `81c49a6`) |
 | 8 kiểm trước khi dựng | **đạt 30/12** |
-| 9–11 cụm GCP | chưa bắt đầu, chờ người dùng nói "lên cụm" (từ 05/01) |
+| 9 dựng cụm, backend | **Step 1 xong 30/12**; còn Step 2–5 (hai runner, backend, kiểm). Cụm đang **tắt** |
+| 10–11 giao diện, bàn giao | chưa bắt đầu |
 
 **Tín dụng GCP hết 10/02/2027; xóa tài nguyên trước 08/02.**
 
@@ -37,6 +38,17 @@ Không tạo gì trên GCP.
 - **Image có sẵn trên GHCR:** `core-api`, `booking-service`, `realtime-gateway` ở `ef017aeedc70`; `payment-mock` ở `221b503d0b1e`; ba app giao diện ở `ea64a9f1c26f`.
 - **Lưu ý khi dựng:** máy có hai bản Helm và shell lấy bản cũ 3.12.3 trước. Chạy `export PATH="/opt/homebrew/bin:$HOME/.local/bin:$PATH"` rồi `scripts/check-tools.sh` trước `up.sh`.
 - **Chưa kiểm được:** số dư tín dụng (chỉ xem trên Console, lần cuối 27/12 còn 100%).
+
+## Task 9 — dựng cụm (30/12, xong Step 1, đang tắt)
+
+Người dùng cho dựng sớm hơn 05/01 với điều kiện: **dựng xong thì tắt, chỉ bật khi họ yêu cầu.** Tắt máy còn tiền ổ đĩa, ước khoảng 5 USD mỗi tuần (bật 24/7 khoảng 57 USD, mỗi giờ bật khoảng 0,3 USD).
+
+- **Khu:** `asia-southeast1-a` hết đĩa SSD mọi cỡ (`ZONE_RESOURCE_POOL_EXHAUSTED`). Người dùng chọn hai khu còn lại: node-1 và node-2 ở b, node-3 và `cinema-ops` ở c (cinema-infra#9). Mất khu b là mất cụm.
+- **Step 1 đạt:** `up.sh` mã 0; `verify-gcp-cluster`, `verify-postgres`, `verify-redis quick`, `verify-backup` đều `PASS`; Grafana qua tên miền trả 200.
+- **Lỗi tìm ra, đã sửa ở cinema-infra#10:** Prometheus, Loki và phần cấu hình Grafana không đọc được file (`umask 077`); Grafana hết bộ nhớ ở 256 MB, nay 512 MB. `ops/install.sh` giờ chờ cả ba sẵn sàng.
+- **IAP báo `4033 not authorized` một lần** khi SSH, thử lại thì được. Gặp lại thì chạy lại lệnh, chưa cần sửa quyền.
+- **Tắt lúc 17:18 ngày 30/12.** Bốn máy `TERMINATED`, không giữ IP nào. **Chưa thử bật lại lần nào:** lần bật đầu phải chạy đủ bốn script kiểm ở trên.
+- **Bật lại có thể bị Google báo hết máy** (giống lỗi khu a). Dữ liệu vẫn còn, chờ rồi thử lại; cần demo thì bật từ hôm trước.
 
 ## Task 7 — diễn tập trên k3d
 
