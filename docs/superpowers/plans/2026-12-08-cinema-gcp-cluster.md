@@ -88,7 +88,7 @@
 - `kubeconfig.sh`: lấy `/etc/rancher/k3s/k3s.yaml` từ node-1, đổi server thành `https://localhost:16443`, đổi tên context/cluster/user thành `cinema-gcp`, gộp vào `~/.kube/config`.
 - `tunnel.sh`: mở đường hầm IAP 6443 → `localhost:16443` (chạy nền, in PID).
 - `traefik-config.yaml`: `replicas: 3`, anti-affinity theo hostname, PDB `maxUnavailable: 1`, toleration 30 s, `service.type: NodePort` với `web.nodePort: 30080`.
-- `harden-system.sh`: apply `traefik-config.yaml` vào `/var/lib/rancher/k3s/server/manifests/` của node-1; CoreDNS lên 3 bản + anti-affinity + toleration 30 s (`kubectl patch`).
+- `harden-system.sh`: apply `traefik-config.yaml` vào `/var/lib/rancher/k3s/server/manifests/` của node-1; CoreDNS lên 3 bản + anti-affinity (`kubectl patch`). Toleration 30 s bỏ ngày 31/12 (cinema-infra#11): k3s đặt lại mục này mỗi lần khởi động.
 - `verify-gcp-cluster.sh`: 3 nút `Ready` đều là control-plane+etcd; Traefik 3 bản ở 3 nút khác nhau; CoreDNS 3 bản ở 3 nút; `curl` từ VM4 tới `10.10.0.1{1,2,3}:30080` trả 404 của Traefik.
 
 - [ ] **Step 1:** viết script + manifest; `bash -n`; kiểm manifest bằng `kubectl apply --dry-run=client -f gcp/manifests/traefik-config.yaml` trên cụm k3d (CRD HelmChartConfig có sẵn trong k3s) — Expected: hợp lệ.

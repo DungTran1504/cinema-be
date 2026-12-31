@@ -1,6 +1,6 @@
 # Lên cụm — trạng thái
 
-Kế hoạch: `plans/2026-12-26-cinema-fe-len-cum.md`. Bốn câu đã chốt theo đề xuất 26/12; Task 8 trở đi chờ người dùng nói "lên cụm".
+Kế hoạch: `plans/2026-12-26-cinema-fe-len-cum.md`. Bốn câu đã chốt theo đề xuất 26/12. Cụm chỉ bật khi người dùng yêu cầu.
 
 | Task | Trạng thái |
 |---|---|
@@ -9,7 +9,7 @@ Kế hoạch: `plans/2026-12-26-cinema-fe-len-cum.md`. Bốn câu đã chốt th
 | 6 cinema-infra | cinema-infra#6, merge 27/12 |
 | 7 diễn tập k3d | **đạt 27/12**; lỗi tìm ra sửa ở cinema-fe#18, merge 27/12 (main `81c49a6`) |
 | 8 kiểm trước khi dựng | **đạt 30/12** |
-| 9 dựng cụm, backend | **Step 1 xong 30/12**; còn Step 2–5 (hai runner, backend, kiểm). Cụm đang **tắt** |
+| 9 dựng cụm, backend | **đạt 31/12**. Cụm đang **tắt** |
 | 10–11 giao diện, bàn giao | chưa bắt đầu |
 
 **Tín dụng GCP hết 10/02/2027; xóa tài nguyên trước 08/02.**
@@ -39,7 +39,7 @@ Không tạo gì trên GCP.
 - **Lưu ý khi dựng:** máy có hai bản Helm và shell lấy bản cũ 3.12.3 trước. Chạy `export PATH="/opt/homebrew/bin:$HOME/.local/bin:$PATH"` rồi `scripts/check-tools.sh` trước `up.sh`.
 - **Chưa kiểm được:** số dư tín dụng (chỉ xem trên Console, lần cuối 27/12 còn 100%).
 
-## Task 9 — dựng cụm (30/12, xong Step 1, đang tắt)
+## Task 9 — dựng cụm và backend (30–31/12, đạt)
 
 Người dùng cho dựng sớm hơn 05/01 với điều kiện: **dựng xong thì tắt, chỉ bật khi họ yêu cầu.** Tắt máy còn tiền ổ đĩa, ước khoảng 5 USD mỗi tuần (bật 24/7 khoảng 57 USD, mỗi giờ bật khoảng 0,3 USD).
 
@@ -47,7 +47,18 @@ Người dùng cho dựng sớm hơn 05/01 với điều kiện: **dựng xong t
 - **Step 1 đạt:** `up.sh` mã 0; `verify-gcp-cluster`, `verify-postgres`, `verify-redis quick`, `verify-backup` đều `PASS`; Grafana qua tên miền trả 200.
 - **Lỗi tìm ra, đã sửa ở cinema-infra#10:** Prometheus, Loki và phần cấu hình Grafana không đọc được file (`umask 077`); Grafana hết bộ nhớ ở 256 MB, nay 512 MB. `ops/install.sh` giờ chờ cả ba sẵn sàng.
 - **IAP báo `4033 not authorized` một lần** khi SSH, thử lại thì được. Gặp lại thì chạy lại lệnh, chưa cần sửa quyền.
-- **Tắt lúc 17:18 ngày 30/12.** Bốn máy `TERMINATED`, không giữ IP nào. **Chưa thử bật lại lần nào:** lần bật đầu phải chạy đủ bốn script kiểm ở trên.
+- **Bật lại lần đầu (31/12, 13:26):** bốn máy chạy sau khoảng 30 giây, thêm khoảng một phút thì 25/25 pod sẵn sàng, không phải sửa tay. `verify-postgres`, `verify-redis quick`, `verify-backup` `PASS`; `verify-gcp-cluster` báo CoreDNS dồn hai bản vào một nút.
+- **CoreDNS dồn nút, sửa ở cinema-infra#11** (chính là M17 của kế hoạch 5): `harden-system.sh` vá `tolerations`, mà k3s đặt lại mục này mỗi lần khởi động, nên CoreDNS bị thay bản và dồn nút. Nay chỉ vá `replicas` với `affinity`, rồi xóa bản thừa nếu có. Khởi động lại k3s trên node-3: ba pod giữ nguyên.
+- **Sao lưu:** lịch 02:00 rơi vào lúc cụm tắt; bật lên thì CNPG tự chụp bù (13:27, `completed`).
+- **Step 2 đạt:** hai runner `online`, tự lên cùng máy; chạy lại script với token trống thì giữ nguyên. GitHub gỡ runner không kết nối quá 14 ngày.
+- **Step 3 đạt:** [lượt deploy đầu](https://github.com/DungTran1504/cinema-be/actions/runs/52919176922), mỗi dịch vụ 43–46 giây. Bốn release `deployed`, số bản 3, 3, 3, 2, trải đều các nút, không pod nào khởi động lại.
+- **Step 4 đạt:** `smoke-cluster.sh gcp` `PASS` hai lần, trước và sau khi thử quay lui; đăng nhập chủ nền tảng bằng mật khẩu mới được; hai rạp thử đã khóa.
+  - `payment-mock` về `ef017aeedc70` rồi lên lại `221b503d0b1e` qua workflow.
+  - Tag không tồn tại: mã 1, Helm tự quay về bản trước sau 48 giây (`DEPLOY_TIMEOUT=45s`).
+  - Gọi `pay.<miền>/admin` liên tục 298 lượt suốt ba lần thử: lượt nào cũng có trả lời (401, vì chưa đăng nhập).
+- **Step 5 đạt:** tên bất kỳ trả JSON của `core-api` (403 `TENANT_NOT_FOUND`) ⇒ tunnel nhận `*`, không phải khai từng tên.
+- **Số đo:** nhật ký bốn dịch vụ 0 `ERROR`, 0 `WARN`. Postgres cao nhất 312/512 MB, kể cả lúc chụp bản đầy đủ. Mỗi nút dùng khoảng 3/8 GB. HPA đưa `booking-service` từ 3 lên 6 bản lúc chạy smoke rồi hạ dần.
+- **Tắt lúc 14:08 ngày 31/12**, bật tổng cộng 42 phút. Lần bật sau là lần đầu backend khởi động nguội cùng Postgres và Redis ⇒ chạy bốn script kiểm, thêm `deploy/smoke-cluster.sh gcp`.
 - **Bật lại có thể bị Google báo hết máy** (giống lỗi khu a). Dữ liệu vẫn còn, chờ rồi thử lại; cần demo thì bật từ hôm trước.
 
 ## Task 7 — diễn tập trên k3d

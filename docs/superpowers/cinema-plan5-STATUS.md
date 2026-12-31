@@ -28,8 +28,8 @@ Tài liệu (spec, kế hoạch, STATUS) nằm trong repo `cinema-be` ở `cinem
   - **Còn lại, cần cụm hoặc cần thiết kế:**
     - M5: node exporter không dùng hostNetwork.
     - M12: luồng thăm dò ~5 req/s qua Cloudflare trong lúc gây sự cố.
-    - M17: k3s áp lại manifest CoreDNS làm mất tolerations.
-  - **Kiểm khi lên cụm:** các mục của cinema-infra#3 phần "Chưa kiểm được offline" (k3s đọc `K3S_TOKEN_FILE`, runner chạy lại, `tunnel.sh` thả cổng, bản sao lưu `immediate`, 2 biến checksum của R2).
+    - M17: k3s áp lại manifest CoreDNS làm mất tolerations. **Đã sửa 31/12** ở cinema-infra#11 (bỏ phần vá đó).
+  - **Kiểm khi lên cụm:** các mục của cinema-infra#3 phần "Chưa kiểm được offline" (k3s đọc `K3S_TOKEN_FILE`, runner chạy lại, `tunnel.sh` thả cổng, bản sao lưu `immediate`, 2 biến checksum của R2). **Đã kiểm trên cụm thật 30–31/12**; R2 không còn dùng.
 - Bộ kiểm offline sau lượt sửa (tất cả xanh, chạy lại được bất cứ lúc nào):
   - `cinema-be`: `deploy/test-render.sh` (ENV=k3d|gcp), `deploy/test-deploy.sh`, `scripts/ci/{changed-modules,base-sha}.test.sh`, `scripts/ci/test-workflow.sh`, `experiments/lib/test-{steady,k6run,outage-window}.sh`, `experiments/e8/test-scan.sh`, `node experiments/k6/lib/test-{api,e3}.mjs`, `cd experiments/lib && python3 -m unittest test_ceiling`.
   - `cinema-infra`: `scripts/test-{charts,scripts,redis-start}.sh`, `gcp/test-gcp-scripts.sh`, `monitoring/test-monitoring.sh` (cần Docker cho `alloy validate`), `cd ops/dashboards && python3 -m unittest test_gen`.
