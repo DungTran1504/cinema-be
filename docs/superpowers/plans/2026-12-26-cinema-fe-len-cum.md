@@ -11,11 +11,15 @@
 
 **Tech Stack:** nginx 1.30 (`nginxinc/nginx-unprivileged`), Helm 4.3.3, Traefik 3.7 của k3s 1.37.3, GitHub Actions, GHCR, k3d, GCP, Cloudflare Tunnel và Access. Không thêm gói npm hay Maven.
 
-**Spec:** `2026-12-17-cinema-fe-design.md` §2, §5.9; `2026-12-06-cinema-booking-design.md` §5, §6, §7.1, §12, §13, §17, §19. Dùng lại script của `plans/2026-12-07-cinema-cicd-gitops-k3d.md`, `plans/2026-12-08-cinema-gcp-cluster.md` và phần "Khi bắt đầu chạy thật" ở `cinema-plan5-STATUS.md`.
+**Spec:** `2026-12-17-cinema-fe-design.md` §2, §5.9; `2026-12-06-cinema-booking-design.md` §5, §6, §7.1, §12, §13, §17, §19. Dùng lại script của `plans/2026-12-07-cinema-cicd-gitops-k3d.md`, `plans/2026-12-08-cinema-gcp-cluster.md` và phần "Chạy thật trên GCP" ở `cinema-plan5-STATUS.md`.
 
 **Phạm vi:** 11 task. Task 1–6 viết code, Task 7 diễn tập trên k3d, Task 8–11 lên cụm thật. Thí nghiệm E3–E10 trên GCP vẫn thuộc kế hoạch 5, chạy sau Task 10.
 
 **Bắt đầu khi:** hai PR code của bước 7 (`feat/buoc-7-nen-tang` ở `cinema-be` và `cinema-fe`) và PR `docs/nut-van-su-co-access` ở `cinema-infra` đã merge. Task 8 trở đi còn cần người dùng nói "lên cụm".
+
+**Người dùng đổi hai điều ngày 29/12 (không khai thẻ thanh toán), thắng mọi chỗ khác trong kế hoạch này:**
+- **Không dùng Cloudflare Access** (gói 0 đồng vẫn bắt khai thẻ). `platform`, `grafana`, `pay/admin` mở ra internet, chỉ có mật khẩu. Chạy `smoke-web.sh` với `ACCESS=0`. Bỏ A5; câu 2 không còn áp dụng.
+- **Sao lưu lên Google Cloud Storage, không dùng R2** (cinema-infra#8). `gcp/up.sh` tự tạo kho và tài khoản dịch vụ `cinema-node`, không có khóa nào phải điền.
 
 ## Hiện trạng đã soát (26/12)
 
@@ -51,7 +55,7 @@ Vì vậy phần "nâng cấp có dữ liệu cũ" chỉ xảy ra trên k3d. Tr�
 
 **Đã chốt 26/12, cả bốn câu theo đề xuất** (người dùng: "Duyệt theo đề xuất"). Task 8 trở đi vẫn chờ người dùng nói "lên cụm".
 
-1. **Lên cụm sớm hơn 11/01 nếu xong sớm (Task 8).** Đề xuất: **có, sớm nhất 05/01**, khi diễn tập k3d đạt và phần Cloudflare, GCP của bạn đã xong. Đường GCP chưa chạy lần nào nên cần ngày dự phòng, và tín dụng không dùng thì 14/02 cũng mất. Chạy từ 05/01 đến 03/02 ước 230–250 USD, so với khoảng 190 USD nếu lên đúng 11/01. Điều kiện: số dư tín dụng còn từ 270 USD. Ít hơn thì giữ 11/01 và tắt máy ban đêm.
+1. **Lên cụm sớm hơn 11/01 nếu xong sớm (Task 8).** Đề xuất: **có, sớm nhất 05/01**, khi diễn tập k3d đạt và phần Cloudflare, GCP của bạn đã xong. Đường GCP chưa chạy lần nào nên cần ngày dự phòng, và tín dụng không dùng thì 10/02 cũng mất. Chạy từ 05/01 đến 03/02 ước 230–250 USD, so với khoảng 190 USD nếu lên đúng 11/01. Điều kiện: số dư tín dụng còn từ 270 USD. Ít hơn thì giữ 11/01 và tắt máy ban đêm.
 2. **Trang quản trị nền tảng đặt sau Cloudflare Access (Task 6, 10).** Đề xuất: **có**, theo email của bạn, giống Grafana. Trang này chỉ mình bạn dùng mà tạo và khóa được mọi rạp. Giới hạn cần biết: Access chỉ che trang; API của nó vẫn gọi được qua tên miền khác nếu ai có mật khẩu của bạn. Trang quản trị rạp (`admin.<miền>`) để ngoài Access, vì nhân viên rạp phải vào được.
 3. **Trang khách trong thời gian thử (Task 2).** Đề xuất: **mở công khai, chặn máy tìm kiếm**. Ai có link thì xem và đặt thử được, không có tiền thật; bạn thử trên điện thoại hay gửi link cho người khác đều dễ. Không đồng ý ⇒ đặt cả `*.<miền>` sau Access, thêm khoảng nửa task vì script kiểm phải đi đường khác.
 4. **Tôi được tự làm tới đâu.** Đề xuất:
@@ -69,7 +73,7 @@ Vì vậy phần "nâng cấp có dữ liệu cũ" chỉ xảy ra trên k3d. Tr�
 - **`style-src` có `'unsafe-inline'`**: Angular chèn style của component lúc chạy. Dùng nonce thì mỗi lượt phải sinh lại `index.html`, trong khi thứ cần chặn là script lạ, và script đã chặn hẳn.
 - **Độ ưu tiên router viết rõ trong chart.** Cách Traefik xếp host cụ thể và host `*` khác nhau giữa các bản: 3.6.0 cho `*` thắng `admin`, còn 3.7.19 (bản trong k3s đang ghim) thì ngược lại.
 - **Cụm thật bắt đầu trống**, rồi nạp hai rạp mẫu với mật khẩu sinh ngẫu nhiên; không chuyển dữ liệu thử ở máy bạn lên.
-- **Chưa bật HSTS**, chỉ bật `Always Use HTTPS` ở Cloudflare, vì tên miền này có thể bị bỏ sau 12/02.
+- **Chưa bật HSTS**, chỉ bật `Always Use HTTPS` ở Cloudflare, vì tên miền này có thể bị bỏ sau 08/02.
 
 ## Việc bạn phải tự bấm
 
@@ -79,12 +83,12 @@ Phần A nên xong trước **05/01**; A1 và A3 có thể mất vài ngày ch�
 
 | # | Việc | Ở đâu |
 |---|---|---|
-| A1 | Xem số dư, ngày hết tín dụng; hạn mức vCPU vùng `asia-southeast1` (cần 8, gói dùng thử thường chặn đúng ở 8), 4 IP ngoài, 180 GB đĩa. Bật Compute Engine API và IAP API | Google Cloud Console |
+| A1 | Xem số dư, ngày hết tín dụng; hạn mức vCPU vùng `asia-southeast1` (cần 8, gói dùng thử thường chặn đúng ở 8), 4 IP ngoài, 180 GB đĩa. Bật Compute Engine API và IAP API. **Xong 27/12**, số liệu ở `cinema-len-cum-STATUS.md` | Google Cloud Console |
 | A2 | Cài và đăng nhập: `brew install --cask gcloud-cli`, `gcloud auth login`, `gcloud config set project <id>` | Máy bạn |
 | A3 | Mua tên miền (khoảng 1–2 USD năm đầu, **tắt tự gia hạn**), chuyển DNS về Cloudflare, chờ `Active`. Tên miền sẽ nằm công khai trong git | Mục 1 |
-| A4 | Hai tunnel và tên miền của chúng; bucket R2 và khóa | Mục 2, 3, 5 |
-| A5 | Ba ứng dụng Access theo email của bạn, phiên 24 giờ: `grafana.<miền>`, `pay.<miền>` đường dẫn `admin`, `platform.<miền>` (câu 2) | Mục 3, 4 |
-| A6 | Cài đặt trang: bật `Always Use HTTPS`; `Browser Cache TTL` = `Respect Existing Headers`; tắt Rocket Loader, Web Analytics tự chèn, Bot Fight Mode | Mục 6 |
+| A4 | Hai tunnel và tên miền của chúng (**tạo xong 29/12**); còn chép hai token vào `gcp.env` và xóa hai dòng `r2-backup.*` ở đó | Mục 2, 3 |
+| A5 | **Bỏ 29/12**: không dùng Access | Mục 4 |
+| A6 | Cài đặt trang: bật `Always Use HTTPS`; `Browser Cache TTL` = `Respect Existing Headers`; tắt Rocket Loader, Web Analytics tự chèn, Bot Fight Mode. **Xong 29/12** | Mục 6 |
 | A7 | Sau khi Task 6 merge: điền `cinema-infra/secrets/gcp.env`, rồi **sinh lại hai mật khẩu đã lộ** bằng lệnh dưới | Máy bạn |
 | A8 | `cinema-fe` → Settings → Actions → General → `Require approval for all external contributors` | GitHub |
 
@@ -96,11 +100,11 @@ A7 phải xong **trước lần khởi động đầu tiên** của `core-api`: 
 
 **B. Ngày dựng:** nói "lên cụm"; lấy hai token đăng ký runner (`cinema-be`, `cinema-fe` → Settings → Actions → Runners → New self-hosted runner) và dán khi script hỏi; đặt ba gói `cinema-fe-*` thành public nếu GitHub để private.
 
-**C. Sau khi lên** (Task 10 gửi kèm link): mua vé bằng Safari trên iPhone và Chrome trên Android; quét vé bằng camera điện thoại ở `admin.<miền>/soat-ve`; in thử máy in nhiệt nếu có; đăng nhập `platform.<miền>` và Grafana qua Access.
+**C. Sau khi lên** (Task 10 gửi kèm link): mua vé bằng Safari trên iPhone và Chrome trên Android; quét vé bằng camera điện thoại ở `admin.<miền>/soat-ve`; in thử máy in nhiệt nếu có; đăng nhập `platform.<miền>` và Grafana.
 
-**D. Trước 12/02:** xóa tài nguyên theo `gcp/RUNBOOK.md` mục 7 (mở màn hình thanh toán kiểm lại đã hết phí).
+**D. Trước 08/02** (tín dụng hết 10/02/2027): xóa tài nguyên theo `gcp/RUNBOOK.md` mục 7 (mở màn hình thanh toán kiểm lại đã hết phí).
 
-**Chi phí:** tên miền 1–2 USD; GCP 55–60 USD mỗi tuần, trừ vào tín dụng; Cloudflare, R2, GitHub trong gói miễn phí.
+**Chi phí:** tên miền 1–2 USD; GCP 55–60 USD mỗi tuần, trừ vào tín dụng; kho sao lưu cũng trừ vào tín dụng; Cloudflare, GitHub trong gói miễn phí.
 
 ## Mốc
 
@@ -113,7 +117,7 @@ A7 phải xong **trước lần khởi động đầu tiên** của `core-api`: 
 | 1–2 ngày sau | Task 10–11: giao diện, vòng demo, bàn giao |
 | **20/01** | Muộn nhất. Tới lúc đó giao diện chưa sẵn sàng thì vẫn dựng cụm với backend (Task 8–9); thí nghiệm không cần giao diện (spec §5.9) |
 | Tới 03/02 | Thí nghiệm của kế hoạch 5, rồi tắt máy |
-| Trước 12/02 | Xóa tài nguyên GCP |
+| Trước 08/02 | Xóa tài nguyên GCP (tín dụng hết 10/02) |
 
 ## Đường vào
 
@@ -380,23 +384,23 @@ A7 phải xong **trước lần khởi động đầu tiên** của `core-api`: 
   5. Soát vé quét ảnh QR bằng camera giả: hợp lệ, rồi đã dùng.
   6. Chủ nền tảng khóa rạp: trang khách ngừng bán, vé cũ vẫn xem được; mở khóa.
 - [ ] **Step 6: CSP.** Cả Step 5 nghe `securitypolicyviolation` và lỗi console ⇒ **0** ở cả ba app. Máy không có WebKit của Playwright nên Safari để ở việc C, không cài thêm.
-- [ ] **Step 7: Thay bản lúc có khách.** Giữ hai ghế ở màn chọn ghế, chưa sang thanh toán. Triển khai lại `booking-web` bằng image build từ nhánh thử có đổi một chữ ở `booking-web` (`deploy/build-image.sh`, `k3d image import`). Bấm tiếp ⇒ trang tự tải lại đúng màn thanh toán, hai ghế và đồng hồ còn nguyên. Vòng `curl` 5 lần mỗi giây vào `/` ⇒ 0 lỗi.
+- [ ] **Step 7: Thay bản lúc có khách.** Giữ hai ghế ở màn chọn ghế, chưa sang thanh toán. Triển khai lại `booking-web` bằng image build từ nhánh thử có đổi một chữ ở `booking-web` (`deploy/build-image.sh`, `k3d image import`). Bấm tiếp ⇒ trang tự tải lại đúng màn thanh toán, hai ghế và đồng hồ còn nguyên. Suốt lúc thay bản, một vòng lặp mở trang như khách mới: lấy `/`, giữ cookie `cb-web`, rồi lấy đủ các file JS, CSS mà `/` trỏ tới ⇒ 0 lượt thiếu file. Chỉ gọi `/` thì không thấy lỗi trang trắng, vì `/` luôn 200 ở cả hai bản. Chạy thêm một vòng không giữ cookie để so.
 - [ ] **Step 8: Quay lui.** `booking-web` về tag `FE` ⇒ `smoke-web.sh` đạt. `booking-service` về `4419d8a692fd` ⇒ khởi động được trên DB đã có migration mới hơn; đưa lại bản mới. Tag không tồn tại ⇒ lệnh thoát khác 0, Helm tự quay về, trang vẫn chạy.
 - [ ] **Step 9: Sức chứa.** `kubectl top pod` lúc vòng demo chạy: pod giao diện dưới 32 Mi. Ghi kết quả từng step vào STATUS. Lỗi tìm ra: mỗi lỗi một PR nhỏ có test, sửa xong chạy lại đúng step đó. Xong thì `k3d cluster stop cinema`.
 
 ### Task 8: Trước khi dựng cụm thật — *chờ "lên cụm"; câu 1*
 
-**Files:** Modify `cinema-be/deploy/values/gcp/*.yaml`, `cinema-fe/deploy/values/gcp/*.yaml` (tên miền), `cinema-infra/charts/cinema-data/values-gcp.yaml` (mã tài khoản R2, không phải bí mật)
+**Files:** Modify `cinema-be/deploy/values/gcp/*.yaml`, `cinema-fe/deploy/values/gcp/*.yaml` (tên miền `dungttt.dpdns.org`, **đã điền**: cinema-be#39, cinema-fe#19)
 
-- [ ] **Step 1: Soát việc A.** Người dùng xác nhận A1–A8, riêng A7 hỏi rõ "đã chạy lệnh sinh lại mật khẩu chưa". Tự kiểm được: `gcloud config get project`; `gcloud compute regions describe asia-southeast1` ⇒ hạn mức `CPUS` ≥ 8, `IN_USE_ADDRESSES` ≥ 4, `SSD_TOTAL_GB` ≥ 180; `dig +short NS <miền>` ⇒ `*.ns.cloudflare.com`; `gh api repos/DungTran1504/cinema-fe/actions/permissions/fork-pr-contributor-approval` ⇒ `all_external_contributors`. Thiếu việc nào thì báo người dùng đúng việc đó, không làm thay.
-- [ ] **Step 2: Chạy khô.** `DRY_RUN=1 gcp/network.sh`, `DRY_RUN=1 gcp/vms.sh`, `DRY_RUN=1 gcp/k3s-install.sh` ⇒ đúng project, 4 máy, đúng vùng.
+- [ ] **Step 1: Soát việc A.** Người dùng xác nhận A1–A8 (trừ A5 đã bỏ), riêng A7 hỏi rõ "đã chạy lệnh sinh lại mật khẩu chưa". Tự kiểm được: `gcloud config get project`; `gcloud compute regions describe asia-southeast1` ⇒ hạn mức `CPUS` ≥ 8, `IN_USE_ADDRESSES` ≥ 4, `SSD_TOTAL_GB` ≥ 180; `dig +short NS <miền>` ⇒ `*.ns.cloudflare.com`; `gh api repos/DungTran1504/cinema-fe/actions/permissions/fork-pr-contributor-approval` ⇒ `all_external_contributors`. Thiếu việc nào thì báo người dùng đúng việc đó, không làm thay.
+- [ ] **Step 2: Chạy khô.** `DRY_RUN=1 gcp/up.sh` ⇒ đúng project, kho sao lưu, 4 máy, đúng vùng. Báo ô nào của `gcp.env` còn thiếu thì nhờ người dùng điền.
 - [ ] **Step 3: Tên miền.** `scripts/set-domain.sh <miền>`; chạy lại `deploy/test-render.sh` với `ENV=gcp` ở hai repo ⇒ không `SAI`, không còn chữ `DOMAIN`. Mở PR ở `cinema-be`, `cinema-fe`, `cinema-infra`; CI xanh ⇒ merge. Workflow deploy đọc values từ repo, nên phải merge trước khi deploy.
 
 ### Task 9: Dựng cụm GCP và triển khai backend
 
-**Interfaces:** Consumes: `gcp/up.sh`, `gcp/RUNBOOK.md` mục 1, `cinema-plan5-STATUS.md` phần "Khi bắt đầu chạy thật".
+**Interfaces:** Consumes: `gcp/up.sh`, `gcp/RUNBOOK.md` mục 1, `cinema-plan5-STATUS.md` phần "Chạy thật trên GCP".
 
-- [ ] **Step 1: Dựng.** `cinema-infra` ở máy đúng `origin/main` (có bảng Grafana của cinema-infra#4), rồi `YES=1 gcp/up.sh` chạy nền, ghi log. `up.sh` tự chạy `verify-gcp-cluster.sh`, `verify-postgres.sh`, `verify-redis.sh quick` ⇒ cả ba `PASS`. Hỏng ở bước nào thì sửa rồi chạy lại từ đầu script; `destroy.sh` phải hỏi người dùng.
+- [ ] **Step 1: Dựng.** `cinema-infra` ở máy đúng `origin/main` (có bảng Grafana của cinema-infra#4), rồi `YES=1 gcp/up.sh` chạy nền, ghi log. `up.sh` tự chạy `verify-gcp-cluster.sh`, `verify-postgres.sh`, `verify-redis.sh quick` ⇒ cả ba `PASS`, rồi chờ sao lưu chạy (`ContinuousArchiving`). Hỏng ở bước nào thì sửa rồi chạy lại từ đầu script; `destroy.sh` phải hỏi người dùng.
 - [ ] **Step 2: Hai runner.** `gcp/runner-install.sh DungTran1504/cinema-be`, rồi `DungTran1504/cinema-fe`; người dùng dán token. `gh api repos/DungTran1504/<repo>/actions/runners -q '.runners[].status'` ⇒ `online` ở cả hai repo. Chạy lại lệnh lần hai với token trống ⇒ không hỏng gì.
 - [ ] **Step 3: Backend.** `gh workflow run deploy -R DungTran1504/cinema-be -f env=gcp -f core-api=true -f booking-service=true -f realtime-gateway=true -f payment-mock=true` ⇒ xanh; `helm --kube-context cinema-gcp -n cinema list` ⇒ 4 release `deployed`, số bản 3, 3, 3, 2.
 - [ ] **Step 4: Kiểm.** `deploy/smoke-cluster.sh gcp` ⇒ `PASS`, rạp thử bị khóa. Đăng nhập chủ nền tảng được bằng mật khẩu mới (script dùng, không in). Ba kiểm của Task 8 kế hoạch 4 (deploy qua runner, quay về tag cũ, deploy hỏng tự quay về) và các mục chỉ kiểm được trên GCP của cinema-infra#3. `scripts/verify-backup.sh` ⇒ có một bản `completed`.
@@ -405,9 +409,9 @@ A7 phải xong **trước lần khởi động đầu tiên** của `core-api`: 
 ### Task 10: Giao diện trên cụm thật, vòng demo, theo dõi — *Review Focus 2, 3; câu 2*
 
 - [ ] **Step 1: Triển khai** bằng workflow `deploy` của `cinema-fe`, ba lần riêng: `booking-web`, `cinema-admin`, `platform-admin`. Chưa kéo được image ⇒ gói còn private, nhờ việc B.
-- [ ] **Step 2: Kiểm đường vào.** `deploy/seed-cluster.sh gcp`; `ACCESS=1 deploy/smoke-web.sh https <miền> may-xanh` ⇒ không `SAI`. Dòng nào của Access trả 200 ⇒ **dừng, báo người dùng ngay**: trang nền tảng hoặc nút vặn đang mở ra internet. `https://pay.<miền>/pay/x` không được dính Access.
-- [ ] **Step 3: Bộ nhớ đệm Cloudflare.** Gọi hai lần: file JS có mã băm ⇒ lần hai `cf-cache-status: HIT`, `max-age=31536000`; `index.html` ⇒ không bao giờ `HIT`; `/chunk-KHONGCO0.js` ⇒ 404, không `HIT`, không bị đổi thành 4 giờ. `http://` ⇒ chuyển sang `https://`. HTML nhận được giống hệt file trong image, tức Cloudflare không chèn gì.
-- [ ] **Step 4: Vòng demo** như Task 7 Step 5 trên `https://`, rạp thử mới, ảnh `8-t10-*.png` che mật khẩu tạm. Phần đăng nhập `platform.<miền>` qua Access do người dùng làm; agent tạo và khóa rạp thử qua API ở `admin.<miền>`. 0 vi phạm CSP, WebSocket giữ được quá 2 phút không thao tác.
+- [ ] **Step 2: Kiểm đường vào.** `deploy/seed-cluster.sh gcp`; `ACCESS=0 deploy/smoke-web.sh https <miền> may-xanh` ⇒ không `SAI`. `https://pay.<miền>/admin/chaos` không mật khẩu ⇒ 401; trả 200 thì **dừng, báo người dùng ngay**.
+- [ ] **Step 3: Bộ nhớ đệm Cloudflare.** Gọi hai lần, mang cookie `cb-web` (lượt không có cookie thì Traefik gắn `Set-Cookie`, Cloudflare có thể không nhớ): file JS có mã băm ⇒ lần hai `cf-cache-status: HIT`, `max-age=31536000`; `index.html` ⇒ không bao giờ `HIT`; `/chunk-KHONGCO0.js` ⇒ 404, không `HIT`, không bị đổi thành 4 giờ. `http://` ⇒ chuyển sang `https://`. HTML nhận được giống hệt file trong image, tức Cloudflare không chèn gì.
+- [ ] **Step 4: Vòng demo** như Task 7 Step 5 trên `https://`, rạp thử mới, ảnh `8-t10-*.png` che mật khẩu tạm. Phần đăng nhập `platform.<miền>` do người dùng làm; agent tạo và khóa rạp thử qua API ở `admin.<miền>`. 0 vi phạm CSP, WebSocket giữ được quá 2 phút không thao tác.
 - [ ] **Step 5: Theo dõi.** Grafana có đủ năm bảng; bảng Nghiệp vụ đặt vé có ô đơn chờ hoàn tiền quá 10 phút (cinema-infra#4), đang là 0. Pod giao diện hiện ở bảng cụm. `kubectl top node` ⇒ mỗi nút dưới 75% RAM; vượt thì ghi STATUS và hạ `replicas` giao diện xuống 1 trước khi chạy thí nghiệm.
 - [ ] **Step 6: Quay lui thật một lần:** `booking-web` về tag liền trước nếu có, hoặc thay bằng `helm rollback booking-web` về revision 1 sau khi deploy lại ⇒ trang vẫn chạy, rồi đưa lại bản mới.
 - [ ] **Step 7: Mời người dùng thử** (việc C): gửi link, nơi lấy mật khẩu (`cinema-infra/secrets/seed-gcp.env`), danh sách cần thử trên Safari và điện thoại: chọn ghế bằng tay, phóng sơ đồ, thanh toán rồi về lại vé, lưu ảnh vé, camera soát vé có tiếng. Lỗi người dùng báo thì tái hiện, sửa bằng PR có test.
@@ -418,4 +422,4 @@ A7 phải xong **trước lần khởi động đầu tiên** của `core-api`: 
 
 - [ ] **Step 1:** STATUS ghi: tag đang chạy của bảy phần, thời gian từng bước, thời gian migration, lỗi tìm ra và PR sửa, việc chưa kiểm được, chi phí tới hôm đó (người dùng xem ở trang Billing).
 - [ ] **Step 2:** `cinema-plan5-STATUS.md`: đánh dấu bước 1–3 xong, thí nghiệm bắt đầu từ E4. Nhắc: mỗi lần tắt máy ban đêm rồi bật lại thì chạy `gcp/power.sh start all`, mở lại đường hầm, `smoke-web.sh`.
-- [ ] **Step 3:** Commit, push, mở PR `Lên cụm: kết quả diễn tập k3d và cụm GCP`. Báo người dùng: link ba trang, việc còn lại của người dùng, ngày phải xóa tài nguyên (**trước 12/02/2027**).
+- [ ] **Step 3:** Commit, push, mở PR `Lên cụm: kết quả diễn tập k3d và cụm GCP`. Báo người dùng: link ba trang, việc còn lại của người dùng, ngày phải xóa tài nguyên (**trước 08/02/2027**).

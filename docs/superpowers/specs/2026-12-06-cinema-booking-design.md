@@ -56,7 +56,7 @@ Bài toán được chọn vì hội tụ cả hai mặt: giao diện trực qua
 
 ## 3. Ràng buộc
 
-- **Ngân sách:** gói dùng thử Google Cloud 300 USD, đã kích hoạt, **hết hạn khoảng 14/02/2027**. Hết hạn mà không nâng cấp thì tài khoản dùng thử tự đóng. Mọi phần mềm phải miễn phí/mã nguồn mở; dịch vụ ngoài chỉ dùng gói miễn phí (Cloudflare, GitHub, GHCR). Chi phí túi duy nhất: tên miền.
+- **Ngân sách:** gói dùng thử Google Cloud 300 USD, đã kích hoạt, **hết hạn 10/02/2027**. Hết hạn mà không nâng cấp thì tài khoản dùng thử tự đóng. Mọi phần mềm phải miễn phí/mã nguồn mở; dịch vụ ngoài chỉ dùng gói miễn phí (Cloudflare, GitHub, GHCR). Chi phí túi duy nhất: tên miền.
 - **Lịch:** Tết Đinh Mùi 06/02/2027 ⇒ các thí nghiệm trên cụm phải xong trước ~03/02/2027.
 - **Người làm:** một người, code chủ yếu bằng AI.
 - **Ngôn ngữ:** backend Java Spring Boot (người làm thạo nhất). Frontend Angular.
@@ -85,7 +85,7 @@ Khách / Thu ngân / Soát vé / Quản trị rạp / Quản trị nền tảng
             ▼
   Cloudflare (DNS, TLS *.<domain>, Tunnel)  ◄── kết nối ra ──  cloudflared ×3 (mỗi VM một bản)
                                                                      │
-┌────────────── Cụm k3s HA — asia-southeast1, 3 VM ở 3 zone ─────────┼──────────────┐
+┌────────────── Cụm k3s HA — asia-southeast1, 3 VM ở 2 zone ─────────┼──────────────┐
 │ Traefik                                                                           │
 │   <rạp>.<domain>     /           → booking-web (nginx)                            │
 │                      /api/v1/core/**    → core-api ×3                             │
@@ -102,7 +102,7 @@ Khách / Thu ngân / Soát vé / Quản trị rạp / Quản trị nền tảng
       ▲ k6 bắn thẳng qua mạng nội bộ          │ metric + log qua mạng nội bộ
       │                                       ▼
   VM4 (ngoài cụm, chỉ bật khi thí nghiệm): k6 · Prometheus · Loki · Grafana
-  (Grafana mở qua Cloudflare Tunnel + Cloudflare Access)
+  (Grafana mở qua Cloudflare Tunnel, chỉ có mật khẩu)
 ```
 
 Giao tiếp giữa các service:
@@ -258,12 +258,12 @@ Mã QR chứa `ticketId` + chữ ký HMAC. Quét ⇒ `UPDATE ticket SET status='
 | VM1, VM2, VM3 | e2-standard-2 (2 vCPU, 8 GB), đĩa 50 GB pd-balanced, Ubuntu LTS | Nút k3s (vừa điều khiển vừa chạy ứng dụng) | Từ tuần dựng cụm đến hết thí nghiệm |
 | VM4 | e2-medium (2 vCPU, 4 GB) | k6, Prometheus, Loki, Grafana (Docker Compose) | Khi thí nghiệm |
 
-- Vùng **asia-southeast1 (Singapore)**, **3 VM ở 3 zone khác nhau** ⇒ chịu được mất một zone. *(Lựa chọn của mình.)*
+- Vùng **asia-southeast1 (Singapore)**, **3 VM ở 2 zone** (b, b, c) ⇒ chịu được mất một máy, **không** chịu được mất zone b. Thiết kế đầu là 3 zone; ngày 30/12 zone a hết ổ đĩa SSD nên người dùng chọn dựng ở hai zone còn lại.
 - IP ngoài tạm thời để VM ra internet (kéo image, `cloudflared`). Tường lửa **chặn mọi kết nối vào từ internet**; SSH qua IAP. Không mở cổng web nào — mọi truy cập vào đi qua Cloudflare Tunnel.
 - **k3s HA:** 3 server, etcd nhúng; tắt ServiceLB; giữ Traefik; lưu trữ local-path.
-- **PostgreSQL:** CloudNativePG, 3 instance (mỗi nút một), **≥1 bản phụ đồng bộ** — giao dịch chỉ xác nhận khi đã có ở ít nhất một bản phụ. Ứng dụng nối qua service `-rw` (luôn trỏ bản chính) và tự thử lại khi mất kết nối lúc đổi bản chính. Sao lưu (base backup + WAL) lên **Cloudflare R2** (gói miễn phí 10 GB, tương thích S3). *(Lựa chọn của mình.)*
+- **PostgreSQL:** CloudNativePG, 3 instance (mỗi nút một), **≥1 bản phụ đồng bộ** — giao dịch chỉ xác nhận khi đã có ở ít nhất một bản phụ. Ứng dụng nối qua service `-rw` (luôn trỏ bản chính) và tự thử lại khi mất kết nối lúc đổi bản chính. Sao lưu (base backup + WAL) lên **Google Cloud Storage** (29/12 đổi từ Cloudflare R2 vì R2 đòi khai thẻ). *(Lựa chọn của mình.)*
 - **Redis 8 Sentinel:** 1 master + 2 replica + 3 sentinel, mỗi nút một bộ; không lưu đĩa. Tránh các chart/image Bitnami (danh mục image miễn phí của Bitnami đã thu hẹp từ 2025) — dùng image Redis chính thức + một operator hoặc manifest tự viết.
-- **cloudflared:** Deployment 3 bản, mỗi nút một bản, cùng một tunnel; trỏ `*.<domain>` và `<domain>` về Traefik. Thêm một `cloudflared` trên VM4 cho `grafana.<domain>`, chặn bằng Cloudflare Access (miễn phí ≤50 người dùng).
+- **cloudflared:** Deployment 3 bản, mỗi nút một bản, cùng một tunnel; trỏ `*.<domain>` và `<domain>` về Traefik. Thêm một `cloudflared` trên VM4 cho `grafana.<domain>`, chỉ có mật khẩu (29/12 bỏ Cloudflare Access vì đòi khai thẻ).
 - **Secret:** không nằm trong git và không nằm trong GitHub. Giá trị gốc giữ ở file env ngoài repo trên máy quản trị; script tạo thẳng Secret trong cụm; chart Helm chỉ tham chiếu tên Secret. *(Lựa chọn của mình, đi cùng quyết định Actions + Helm.)*
 - **Lưu ý RAM mỗi nút (ước):** k3s+etcd ~0,8 GB · 3 service Spring ~1,6–1,9 GB · Postgres ~1 GB · Redis+Sentinel ~0,3 GB · Traefik, cloudflared, Alloy, nginx FE ~0,4 GB · runner GitHub Actions ~0,2 GB ⇒ ~4–4,5 GB / 8 GB. Mọi pod phải đặt `requests/limits`.
 
@@ -336,9 +336,9 @@ Mỗi thí nghiệm lưu ảnh chụp Grafana, bản tóm tắt k6 và nhận x�
 | **Cổng lên cụm** — mục tiêu 11/01, **muộn nhất 20/01** | Điều kiện: demo trọn vòng chạy được trên local (rạp tạo suất → online + quầy tranh ghế → trả tiền → soát vé). Quá 20/01 mà chưa đạt thì vẫn lên cụm với phần đã có và làm nốt demo song song trên local — nếu không sẽ mất trắng giai đoạn cụm lẫn tín dụng. *(Lựa chọn của mình.)* | — |
 | ~1 tuần sau cổng | Dựng cụm: 3 VM, k3s HA, CNPG, Redis Sentinel, Cloudflare Tunnel, runner tự host, Alloy; VM4 giám sát; deploy | GCP |
 | còn lại đến 03/02 | Thí nghiệm hạ tầng theo thứ tự E4 → E6 → E3 → E5 → E10; chạy lại nhanh E1, E7; sửa lỗi, đo lại; tổng hợp báo cáo. Xong thì tắt VM (chỉ còn trả tiền đĩa) | GCP |
-| trước 12/02 | Sao lưu dữ liệu + bảng điều khiển, **xóa tài nguyên GCP** trước khi tín dụng hết hạn (~14/02) | GCP |
+| trước 08/02 | Sao lưu dữ liệu + bảng điều khiển, **xóa tài nguyên GCP** trước khi tín dụng hết hạn (10/02) | GCP |
 
-**Ước tính chi phí** (giá vùng Singapore, chạy 24/7): cụm 3 VM + VM4 + đĩa + IP ≈ 55–60 USD/tuần ⇒ lên cụm 11/01 và chạy đến 03/02 ≈ **190 USD** (lên muộn thì ít hơn); tắt VM4 và tắt cụm ban đêm những hôm không thí nghiệm thì còn ~130 USD. Ngoài tín dụng: tên miền ~1–2 USD năm đầu (gia hạn ~10–15 USD/năm). Sau 14/02, giữ cụm chạy sẽ tốn tiền thật ~200–250 USD/tháng.
+**Ước tính chi phí** (giá vùng Singapore, chạy 24/7): cụm 3 VM + VM4 + đĩa + IP ≈ 55–60 USD/tuần ⇒ lên cụm 11/01 và chạy đến 03/02 ≈ **190 USD** (lên muộn thì ít hơn); tắt VM4 và tắt cụm ban đêm những hôm không thí nghiệm thì còn ~130 USD. Ngoài tín dụng: tên miền ~1–2 USD năm đầu (gia hạn ~10–15 USD/năm). Sau 10/02, giữ cụm chạy sẽ tốn tiền thật ~200–250 USD/tháng.
 
 ## 18. Để lại cho người dựng
 

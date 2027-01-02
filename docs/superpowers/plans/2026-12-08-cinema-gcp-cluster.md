@@ -4,6 +4,8 @@
 
 > **Cách chạy (08/12/2026):** người dùng yêu cầu "code cho đến khi xong luồng BE"; giống kế hoạch 4, **code trước, chạy thật sau** — không tạo tài nguyên GCP nào cho tới khi người dùng yêu cầu (tốn tín dụng). Bước nào kiểm được trên máy (test Java, `helm lint/template`, cú pháp script, generator dashboard) thì chạy ngay; bước cần GCP/Cloudflare ghi **[Chạy sau]**.
 
+> **Đã đổi khi làm (29–30/12/2026):** cụm nằm ở hai khu b và c (node-1, node-2 ở b; node-3, VM4 ở c) vì khu a hết đĩa SSD; sao lưu lên Google Cloud Storage thay cho R2; không dùng Cloudflare Access. Chỗ nào bên dưới còn ghi ba zone, R2 hay Access thì theo dòng này.
+
 **Goal:** Từ máy quản trị, một bộ script dựng được cụm k3s HA trên 3 VM GCP (3 zone Singapore) + VM4 giám sát, nối ra internet bằng Cloudflare Tunnel, deploy 4 service bằng CI qua runner tự host, sao lưu Postgres lên Cloudflare R2, giám sát bằng Alloy → Prometheus/Loki/Grafana trên VM4, và chạy được các thí nghiệm hạ tầng E3, E4, E5, E6, E10 (cùng chạy lại E1, E7) theo tiêu chí spec §16.
 
 **Architecture:** Hạ tầng GCP dựng bằng `gcloud` trong bash (không Terraform — ít công cụ). k3s cài qua SSH-qua-IAP (không mở cổng nào ra internet); máy quản trị nói chuyện với API k3s qua đường hầm IAP. Mọi thành phần trong cụm cài bằng Helm: chart chính thức (CNPG, Alloy, kube-state-metrics) + chart của dự án (`cinema-data`, `cinema-edge` cho cloudflared, `cinema-service` cho 4 service). Traefik của k3s chỉnh thành 3 bản, Service NodePort 30080 để VM4 bắn k6 thẳng vào 3 nút qua mạng nội bộ. VM4 chạy Docker Compose (Prometheus nhận remote-write, Loki, Grafana, cloudflared riêng cho `grafana.<domain>`). Thí nghiệm hạ tầng = một tải đều chạy trên VM4 + một hành động gây sự cố (tắt VM, xóa pod, deploy, cắt mạng) + đo cửa sổ lỗi từ dữ liệu k6.
@@ -88,7 +90,7 @@
 - `kubeconfig.sh`: lấy `/etc/rancher/k3s/k3s.yaml` từ node-1, đổi server thành `https://localhost:16443`, đổi tên context/cluster/user thành `cinema-gcp`, gộp vào `~/.kube/config`.
 - `tunnel.sh`: mở đường hầm IAP 6443 → `localhost:16443` (chạy nền, in PID).
 - `traefik-config.yaml`: `replicas: 3`, anti-affinity theo hostname, PDB `maxUnavailable: 1`, toleration 30 s, `service.type: NodePort` với `web.nodePort: 30080`.
-- `harden-system.sh`: apply `traefik-config.yaml` vào `/var/lib/rancher/k3s/server/manifests/` của node-1; CoreDNS lên 3 bản + anti-affinity + toleration 30 s (`kubectl patch`).
+- `harden-system.sh`: apply `traefik-config.yaml` vào `/var/lib/rancher/k3s/server/manifests/` của node-1; CoreDNS lên 3 bản + anti-affinity (`kubectl patch`). Toleration 30 s bỏ ngày 31/12 (cinema-infra#11): k3s đặt lại mục này mỗi lần khởi động.
 - `verify-gcp-cluster.sh`: 3 nút `Ready` đều là control-plane+etcd; Traefik 3 bản ở 3 nút khác nhau; CoreDNS 3 bản ở 3 nút; `curl` từ VM4 tới `10.10.0.1{1,2,3}:30080` trả 404 của Traefik.
 
 - [ ] **Step 1:** viết script + manifest; `bash -n`; kiểm manifest bằng `kubectl apply --dry-run=client -f gcp/manifests/traefik-config.yaml` trên cụm k3d (CRD HelmChartConfig có sẵn trong k3s) — Expected: hợp lệ.
@@ -198,5 +200,5 @@
 **Files:**
 - Create: `cinema-infra/gcp/RUNBOOK.md`; Modify: `docs/superpowers/cinema-plan4-STATUS.md` → thêm mục kế hoạch 5 (hoặc file `cinema-plan5-STATUS.md`)
 
-- [ ] **Step 1:** RUNBOOK: dựng (`up.sh`), bật/tắt (`power.sh`, tắt VM4 khi không thí nghiệm, tắt cụm ban đêm), chi phí ước (spec §17), sao lưu/khôi phục (khôi phục thử từ R2 vào cụm mới bằng `bootstrap.recovery`), xử lý sự cố thường gặp (đường hầm IAP rớt, runner offline), **dọn trước 12/02/2027** (`destroy.sh`, xóa bucket R2 nếu không giữ).
+- [ ] **Step 1:** RUNBOOK: dựng (`up.sh`), bật/tắt (`power.sh`, tắt VM4 khi không thí nghiệm, tắt cụm ban đêm), chi phí ước (spec §17), sao lưu/khôi phục (khôi phục thử từ R2 vào cụm mới bằng `bootstrap.recovery`), xử lý sự cố thường gặp (đường hầm IAP rớt, runner offline), **dọn trước 08/02/2027** (`destroy.sh`, xóa bucket R2 nếu không giữ).
 - [ ] **Step 2:** file STATUS kế hoạch 5 (đã code gì, đã kiểm gì, thứ tự chạy thật); `git add -A`.
