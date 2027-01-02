@@ -1,6 +1,6 @@
 # Lên cụm — trạng thái
 
-Kế hoạch: `plans/2026-12-26-cinema-fe-len-cum.md`. Bốn câu đã chốt theo đề xuất 26/12. Cụm chỉ bật khi người dùng yêu cầu.
+Kế hoạch: `plans/2026-12-26-cinema-fe-len-cum.md`. Bốn câu đã chốt theo đề xuất 26/12; 29/12 bỏ Access và R2. **Cụm chỉ bật và chỉ tắt khi người dùng bảo.**
 
 | Task | Trạng thái |
 |---|---|
@@ -10,10 +10,76 @@ Kế hoạch: `plans/2026-12-26-cinema-fe-len-cum.md`. Bốn câu đã chốt th
 | 7 diễn tập k3d | **đạt 27/12**; lỗi tìm ra sửa ở cinema-fe#18, merge 27/12 (main `81c49a6`) |
 | 8 kiểm trước khi dựng | **đạt 30/12** |
 | 9 dựng cụm, backend | **đạt 31/12** |
-| 10 ba trang giao diện, vòng demo | **đạt 02/01**, còn người dùng thử trên điện thoại. Cụm đang **bật**, chỉ tắt khi người dùng bảo |
-| 11 bàn giao | chưa bắt đầu |
+| 10 ba trang giao diện, vòng demo | **đạt 02/01**, người dùng đang thử trên điện thoại |
+| 11 bàn giao | **xong 02/01** |
 
 **Tín dụng GCP hết 10/02/2027; xóa tài nguyên trước 08/02.**
+
+## Kết quả (02/01/2027)
+
+Bảy phần chạy đạt trên cụm GCP, qua tên miền thật. Lúc viết, cụm đang **bật** (từ 11:33 ngày 02/01).
+
+| Trang | Địa chỉ |
+|---|---|
+| Khách | `https://may-xanh.dungttt.dpdns.org`, `https://hai-dang.dungttt.dpdns.org` |
+| Quản trị rạp, soát vé | `https://admin.dungttt.dpdns.org` |
+| Nền tảng | `https://platform.dungttt.dpdns.org` |
+| Cổng thanh toán giả lập | `https://pay.dungttt.dpdns.org` |
+| Theo dõi | `https://grafana.dungttt.dpdns.org` |
+
+**Bản đang chạy**
+
+| Phần | Tag | Số pod |
+|---|---|---|
+| `core-api`, `booking-service`, `realtime-gateway` | `ef017aeedc70` | 3, 3, 3 |
+| `payment-mock` | `221b503d0b1e` | 2 |
+| `booking-web` | `c2333db09d77` | 2 |
+| `cinema-admin`, `platform-admin` | `ea64a9f1c26f` | 2, 2 |
+
+**Thời gian**
+
+| Việc | Mất |
+|---|---|
+| Bật lại cụm, chưa có backend (31/12) | khoảng 100 giây tới khi đủ 25 pod |
+| Bật lại cụm, có backend (02/01) | bốn máy chạy, thêm 3 phút 40 giây thì đủ 40 pod |
+| Triển khai một dịch vụ backend | 43–46 giây |
+| Triển khai một trang giao diện | 17–20 giây |
+| Đưa `booking-web` về bản cũ, tính từ lúc bấm | khoảng 40 giây |
+| Bản hỏng, Helm tự quay về | 48 giây |
+| Migration trên DB trống | `core` 10 bản 165 ms, `booking` 9 bản 158 ms, `paymock` 3 bản 54 ms; chậm nhất 80 ms |
+
+**Chi phí tới 13:48 ngày 02/01:** còn 7.699.709 đ trong 7.754.701 đ, tức đã dùng khoảng 55.000 đ (khoảng 2 USD). Google trừ chậm vài giờ. Để bật liên tục thì khoảng 57 USD mỗi tuần, tắt máy còn khoảng 5 USD mỗi tuần tiền ổ đĩa (ước tính).
+
+**Lỗi tìm ra trên cụm thật**
+
+| Lỗi | Sửa ở |
+|---|---|
+| Khu `asia-southeast1-a` hết đĩa SSD, không tạo được máy | cinema-infra#9, dời sang khu b và c |
+| Prometheus, Loki, Grafana không đọc được cấu hình; Grafana hết bộ nhớ | cinema-infra#10 |
+| CoreDNS dồn hai bản vào một nút sau khi bật lại | cinema-infra#11 |
+| Trang "Không tìm thấy rạp" còn chữ giữ chỗ `«tên-miền»` | cinema-fe#21 |
+| Nút Lưu vé không lưu được trên điện thoại | cinema-fe#22 |
+
+**Chưa kiểm được**
+
+- Nút Lưu vé trên iPhone, Zalo, Telegram thật, và iPhone cũ hơn iOS 18.4: mới thử bằng Chrome giả từng loại máy.
+- Quét vé bằng camera: vé người dùng tự mua đã soát được, nhưng hệ thống không ghi là quét camera hay gõ mã.
+- Máy in nhiệt thật.
+- Xem Grafana bằng mắt: mới kiểm qua API.
+- Màn Tạo rạp mới trên tên miền thật: mới tạo qua API, màn hình đã xem trên k3d.
+- Khôi phục dữ liệu từ bản sao lưu.
+- Nút chết đột ngột, nhiều bản Traefik cập nhật lệch nhau, tải lớn: thuộc thí nghiệm của kế hoạch 5.
+- Thay bản lúc nhân viên đang dùng hai trang quản trị: chỉ có câu báo tải lại trang.
+
+**Để sau:** nút Back của Android khi hộp thoại hay tấm ảnh vé đang mở thì rời trang; trang mẫu `/_ds` mở được trên bản thật (không lộ dữ liệu).
+
+**Bật lại sau khi tắt** (chạy trong `cinema-infra`, `PATH` có `/opt/homebrew/bin` đứng đầu):
+
+1. `gcp/power.sh start all`, chờ 2–4 phút, rồi `gcp/tunnel.sh start`.
+2. `scripts/verify-gcp-cluster.sh`, `scripts/verify-backup.sh`; thêm `KUBE_CONTEXT=cinema-gcp` cho `scripts/verify-postgres.sh` và `scripts/verify-redis.sh quick`.
+3. Trong `cinema-be`: `deploy/smoke-cluster.sh gcp`. Trong `cinema-fe`: `ACCESS=0 deploy/smoke-web.sh https dungttt.dpdns.org may-xanh`.
+
+Hai runner tự lên cùng máy. GitHub gỡ runner không kết nối quá 14 ngày, khi đó phải gắn lại.
 
 ## Việc A của người dùng
 
@@ -77,12 +143,9 @@ Người dùng dặn giữa chừng: **chưa tắt cụm, chỉ tắt khi họ b
   - 0 vi phạm CSP, 0 `pageerror`, 0 lỗi 5xx.
 - **Step 5 đạt:** Grafana đủ năm bảng, mọi mục tiêu đo `up`, không cảnh báo, `booking_stuck_refunds` bằng 0. Mỗi nút dùng 42–44% RAM, pod giao diện 2 Mi. Kiểm qua API, chưa xem bằng mắt.
 - **Step 6 đạt:** `booking-web` về bản cũ rồi lên lại, mỗi lần khoảng 40 giây; khách mở trang liên tục 252 lượt, lượt nào cũng đủ file.
-- **Step 7 (người dùng thử):** tự đăng nhập trang quản trị và trang nền tảng, tạo tài khoản soát vé. Vé họ tự mua (E4, G6) đã soát lúc 12:25. Trên điện thoại báo không lưu được ảnh vé, đã sửa và đưa lên lúc 13:29 (bảng dưới). Còn chờ họ thử lại nút Lưu vé.
-
-| Lỗi tìm ra | Xử lý |
-|---|---|
-| Trang "Không tìm thấy rạp" còn chữ giữ chỗ `«tên-miền»` | cinema-fe#21, đã lên cụm |
-| Nút Lưu vé không lưu được trên điện thoại: chỉ có cách tải file, iPhone không đưa vào Ảnh, trang mở trong Zalo bấm không ra gì | cinema-fe#22, đã lên cụm (`c2333db09d77`). Chrome giả bảy loại máy trên trang thật: 35/35. Chưa thử iPhone, Zalo, Telegram thật |
+- **Step 7 (người dùng thử):** tự đăng nhập trang quản trị và trang nền tảng, tạo tài khoản soát vé. Vé họ tự mua (E4, G6) đã soát lúc 12:25. Trên điện thoại báo không lưu được ảnh vé, đã sửa và đưa lên lúc 13:29. Còn chờ họ thử lại nút Lưu vé.
+- **Lỗi Lưu vé:** nút chỉ có cách tải file, mà iPhone không đưa file vào Ảnh, còn trang mở trong Zalo thì bấm không ra gì. Nay iPhone mở bảng chia sẻ, Android tải về, trong Zalo hay Telegram thì nhấn giữ vào ảnh. Chrome giả bảy loại máy trên trang thật: 35/35.
+- **Nhật ký từ lúc bật:** 0 `ERROR`. Năm `WARN`: bốn của `realtime-gateway` lúc 11:35, khi Redis Sentinel chưa lên, tự hết sau 11 giây; một của `booking-service` lúc 13:10, do lệnh thử gửi sai header.
 
 ## Task 7 — diễn tập trên k3d
 
@@ -131,10 +194,7 @@ Sau mỗi lần 60 giây: 0 lỗi, 0 dòng log `ERROR`. Lượt chậm nhất 28
 | Lịch chiếu hở nền bên phải khi khung rộng hơn trục giờ | cinema-fe#18 |
 | Thẻ phim trên điện thoại: thể loại dài xuống dòng thì dấu chấm nằm trơ cuối dòng trên | để lại, đúng bản thiết kế |
 
-### Chưa kiểm được ở đây
+### Chưa kiểm được trên k3d
 
-- Safari, điện thoại và camera thật, máy in nhiệt thật.
 - Nhiều bản Traefik (GCP có 3): cập nhật lệch nhau vài trăm mili giây thì khách mới vẫn có thể gặp trang trắng, tải lại là hết. Nút chết đột ngột: khách đang gắn với pod ở nút đó lỗi khoảng 20 giây (ước tính).
-- Tên miền gốc `X/`, Cloudflare, Access.
-- Workflow `deploy` của `cinema-fe` (chưa có runner).
-- Thay bản lúc nhân viên đang dùng hai app quản trị: chỉ có câu báo tải lại trang, không tự tải.
+- Tên miền gốc, Cloudflare, workflow `deploy` của `cinema-fe`: đã kiểm trên cụm thật ở Task 9, 10. Phần còn lại ở mục Kết quả.
