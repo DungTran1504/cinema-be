@@ -42,10 +42,10 @@ Bảy phần chạy đạt trên cụm GCP, qua tên miền thật. Lúc viết,
 |---|---|
 | Bật lại cụm, chưa có backend (31/12) | khoảng 100 giây tới khi đủ 25 pod |
 | Bật lại cụm, có backend (02/01) | bốn máy chạy, thêm 3 phút 40 giây thì đủ 40 pod |
-| Triển khai một dịch vụ backend | 43–46 giây |
-| Triển khai một trang giao diện | 17–20 giây |
-| Đưa `booking-web` về bản cũ, tính từ lúc bấm | khoảng 40 giây |
-| Bản hỏng, Helm tự quay về | 48 giây |
+| Triển khai một dịch vụ backend (riêng job `deploy`) | 43–46 giây |
+| Triển khai một trang giao diện (riêng job `deploy`) | 15–20 giây |
+| Đổi bản `booking-web`, tính từ lúc bấm | về bản cũ 29 giây, lên lại 47 giây |
+| Bản hỏng, Helm tự quay về | hết `DEPLOY_TIMEOUT` (mặc định 10 phút) cộng vài giây; bản cũ vẫn phục vụ. Lần thử đặt 45 giây nên mất 48 giây |
 | Migration trên DB trống | `core` 10 bản 165 ms, `booking` 9 bản 158 ms, `paymock` 3 bản 54 ms; chậm nhất 80 ms |
 
 **Chi phí tới 13:48 ngày 02/01:** còn 7.699.709 đ trong 7.754.701 đ, tức đã dùng khoảng 55.000 đ (khoảng 2 USD). Google trừ chậm vài giờ. Để bật liên tục thì khoảng 57 USD mỗi tuần, tắt máy còn khoảng 5 USD mỗi tuần tiền ổ đĩa (ước tính).
@@ -66,20 +66,25 @@ Bảy phần chạy đạt trên cụm GCP, qua tên miền thật. Lúc viết,
 - Quét vé bằng camera: vé người dùng tự mua đã soát được, nhưng hệ thống không ghi là quét camera hay gõ mã.
 - Máy in nhiệt thật.
 - Xem Grafana bằng mắt: mới kiểm qua API.
-- Màn Tạo rạp mới trên tên miền thật: mới tạo qua API, màn hình đã xem trên k3d.
+- Gửi form Tạo rạp mới trên tên miền thật: đã mở xem, chưa bấm gửi; rạp mới chỉ tạo qua API.
 - Khôi phục dữ liệu từ bản sao lưu.
-- Nút chết đột ngột, nhiều bản Traefik cập nhật lệch nhau, tải lớn: thuộc thí nghiệm của kế hoạch 5.
+- Nút chết đột ngột, tải lớn: thuộc thí nghiệm của kế hoạch 5.
+- Nhiều bản Traefik cập nhật lệch nhau lúc đổi bản giao diện: chưa thí nghiệm nào đo. Ngày 02/01 đổi bản `booking-web` trong lúc mở trang 252 lượt, lượt nào cũng đủ file.
 - Thay bản lúc nhân viên đang dùng hai trang quản trị: chỉ có câu báo tải lại trang.
 
-**Để sau:** nút Back của Android khi hộp thoại hay tấm ảnh vé đang mở thì rời trang; trang mẫu `/_ds` mở được trên bản thật (không lộ dữ liệu).
+**Để sau:** nút Back của Android khi hộp thoại hay tấm ảnh vé đang mở thì rời trang; trang mẫu `/_ds` mở được trên bản thật (không lộ dữ liệu); `booking-service` khởi động nguội lâu hơn 120 giây của `startupProbe` (xem Task 10); `runner-install.sh` không gắn lại được runner đã bị GitHub gỡ (xem dưới).
 
 **Bật lại sau khi tắt** (chạy trong `cinema-infra`, `PATH` có `/opt/homebrew/bin` đứng đầu):
 
-1. `gcp/power.sh start all`, chờ 2–4 phút, rồi `gcp/tunnel.sh start`.
+1. `gcp/power.sh start all`; khoảng một phút sau thì `gcp/tunnel.sh start` (báo chưa lên thì chạy lại). Chờ thêm 3–4 phút, tới khi `kubectl --context cinema-gcp get pods -A` sẵn sàng hết. Phút đầu lệnh này còn hiện trạng thái trước khi tắt, nên thấy đủ ngay thì chưa tin được; kiểm sớm có thể báo hỏng oan.
 2. `scripts/verify-gcp-cluster.sh`, `scripts/verify-backup.sh`; thêm `KUBE_CONTEXT=cinema-gcp` cho `scripts/verify-postgres.sh` và `scripts/verify-redis.sh quick`.
 3. Trong `cinema-be`: `deploy/smoke-cluster.sh gcp`. Trong `cinema-fe`: `ACCESS=0 deploy/smoke-web.sh https dungttt.dpdns.org may-xanh`.
 
-Hai runner tự lên cùng máy. GitHub gỡ runner không kết nối quá 14 ngày, khi đó phải gắn lại.
+Hai runner tự lên cùng máy. GitHub gỡ runner không kết nối quá 14 ngày. Khi đó chạy lại `runner-install.sh` là **chưa đủ**: script thấy file `.runner` cũ thì giữ nguyên mà vẫn báo đã cài. Xóa file đó trước, rồi chạy lại với token mới (cách này theo tài liệu GitHub, chưa chạy thử):
+
+```bash
+gcp/ssh.sh cinema-node-1 'rm -f ~/actions-runner/.runner ~/actions-runner-cinema-fe/.runner'
+```
 
 ## Việc A của người dùng
 
@@ -100,7 +105,7 @@ Hai runner tự lên cùng máy. GitHub gỡ runner không kết nối quá 14 n
 Không tạo gì trên GCP.
 
 - **Step 1.** Hạn mức còn nguyên (CPU vùng 32, toàn dự án 12; IP 4; SSD 250 GB), thanh toán gắn với project, chưa có máy, đĩa, IP hay kho nào. IAM API chưa bật, `up.sh` tự bật. NS của tên miền là Cloudflare; sáu địa chỉ có bản ghi, trả 530 vì cụm chưa chạy. Cả ba repo bắt duyệt workflow của người ngoài.
-- **Step 2.** `DRY_RUN=1 gcp/up.sh` mã 0: một kho, bốn máy, ba vùng `asia-southeast1-a/b/c`; không in bí mật.
+- **Step 2.** `DRY_RUN=1 gcp/up.sh` mã 0: một kho, bốn máy, ba khu `asia-southeast1-a/b/c`; không in bí mật.
 - **Step 3.** Tên miền đã điền từ trước (cinema-be#39, cinema-fe#19). `test-render.sh` với Helm 4.3.3: 39 và 72 OK, 0 SAI, không còn chữ `DOMAIN`. `cinema-infra`: 11, 55, 64 OK.
 - **Image có sẵn trên GHCR:** `core-api`, `booking-service`, `realtime-gateway` ở `ef017aeedc70`; `payment-mock` ở `221b503d0b1e`; ba app giao diện ở `ea64a9f1c26f`.
 - **Lưu ý khi dựng:** máy có hai bản Helm và shell lấy bản cũ 3.12.3 trước. Chạy `export PATH="/opt/homebrew/bin:$HOME/.local/bin:$PATH"` rồi `scripts/check-tools.sh` trước `up.sh`.
@@ -132,18 +137,18 @@ Người dùng cho dựng sớm hơn 05/01 với điều kiện: **dựng xong t
 
 Người dùng dặn giữa chừng: **chưa tắt cụm, chỉ tắt khi họ bảo.** Cụm bật từ 11:33.
 
-- **Khởi động nguội cả cụm (đạt):** bốn máy chạy lúc 11:33:12, 40/40 pod sẵn sàng lúc 11:36:52, không sửa tay. Bốn script kiểm và `smoke-cluster.sh gcp` `PASS`; CoreDNS giữ mỗi nút một bản (cinema-infra#11 chạy đúng khi tắt bật cả cụm).
+- **Khởi động nguội cả cụm (đạt):** bốn máy chạy lúc 11:33:12, 40/40 pod sẵn sàng lúc 11:36:52, không sửa tay. Bốn script kiểm và `smoke-cluster.sh gcp` `PASS`; CoreDNS giữ mỗi nút một bản (cinema-infra#11 chạy đúng khi tắt bật cả cụm). Hai pod `booking-service` bị dừng sau 124 và 125 giây (mã 143) rồi tự lên lại, khớp với giới hạn 120 giây của `startupProbe`.
 - **Step 1 đạt:** ba lượt deploy `cinema-fe` xanh, mỗi app hai pod ở hai nút.
 - **Step 2 đạt:** `seed-cluster.sh gcp` tạo hai rạp, 322 suất; `smoke-web.sh` với `ACCESS=0`: 20 OK, 0 SAI; `pay.<miền>/admin/chaos` không có mật khẩu trả 401.
 - **Step 3 đạt:** file JS lần đầu `MISS`, sau đó `HIT`, `immutable`; `/` và `/index.html` không lưu đệm; file JS không tồn tại trả 404 và không lưu đệm; `http` chuyển sang `https`. Cloudflare không chèn gì: HTML ba app giống hệt trong image.
 - **Step 4 đạt:**
   - Khách: mua vé, trả tiền hỏng rồi trả lại, lưu ảnh vé, tra cứu ở máy khác. Ghế đổi màu ở máy kia sau 96–134 ms; bốn lần hai máy bấm cùng lúc, mỗi ghế đúng một người được. Để yên 125 giây vẫn cập nhật.
-  - Rạp: bán tại quầy, thối tiền, in vé; soát vé nhập tay: sai suất, hợp lệ, đã dùng.
-  - Nền tảng: khóa Hải Đăng thì trang khách báo tạm ngưng, giữ ghế qua API trả 409, Mây Xanh vẫn bán; mở khóa bán lại ngay. Không tạo rạp thử mới, vì `smoke-cluster.sh` đã tạo qua API và màn hình đã xem ở Task 7.
+  - Rạp: bán tại quầy, thối tiền, gọi lệnh in vé đúng một lần (chưa in ra giấy); soát vé nhập tay: sai suất, hợp lệ, đã dùng.
+  - Nền tảng: khóa Hải Đăng thì trang khách báo tạm ngưng, giữ ghế qua API trả 409, Mây Xanh vẫn bán; mở khóa bán lại ngay. Màn Tạo rạp mới đã mở xem, không bấm gửi, vì `smoke-cluster.sh` đã tạo rạp qua API.
   - 0 vi phạm CSP, 0 `pageerror`, 0 lỗi 5xx.
 - **Step 5 đạt:** Grafana đủ năm bảng, mọi mục tiêu đo `up`, không cảnh báo, `booking_stuck_refunds` bằng 0. Mỗi nút dùng 42–44% RAM, pod giao diện 2 Mi. Kiểm qua API, chưa xem bằng mắt.
-- **Step 6 đạt:** `booking-web` về bản cũ rồi lên lại, mỗi lần khoảng 40 giây; khách mở trang liên tục 252 lượt, lượt nào cũng đủ file.
-- **Step 7 (người dùng thử):** tự đăng nhập trang quản trị và trang nền tảng, tạo tài khoản soát vé. Vé họ tự mua (E4, G6) đã soát lúc 12:25. Trên điện thoại báo không lưu được ảnh vé, đã sửa và đưa lên lúc 13:29. Còn chờ họ thử lại nút Lưu vé.
+- **Step 6 đạt:** `booking-web` về bản cũ rồi lên lại, 29 và 47 giây tính từ lúc bấm; khách mở trang liên tục 252 lượt, lượt nào cũng đủ file.
+- **Step 7 (người dùng thử):** tự đăng nhập trang quản trị và trang nền tảng, tạo tài khoản soát vé. Vé họ tự mua (E4, G6) đã soát lúc 12:25. Trên điện thoại báo không lưu được ảnh vé, đã sửa và đưa lên lúc 13:29. Lúc 13:45 có thêm một đơn online (E5, F8), có thể là họ thử lại; chưa nghe họ báo kết quả.
 - **Lỗi Lưu vé:** nút chỉ có cách tải file, mà iPhone không đưa file vào Ảnh, còn trang mở trong Zalo thì bấm không ra gì. Nay iPhone mở bảng chia sẻ, Android tải về, trong Zalo hay Telegram thì nhấn giữ vào ảnh. Chrome giả bảy loại máy trên trang thật: 35/35.
 - **Nhật ký từ lúc bật:** 0 `ERROR`. Năm `WARN`: bốn của `realtime-gateway` lúc 11:35, khi Redis Sentinel chưa lên, tự hết sau 11 giây; một của `booking-service` lúc 13:10, do lệnh thử gửi sai header.
 

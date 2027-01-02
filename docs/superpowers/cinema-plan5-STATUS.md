@@ -36,9 +36,9 @@ Tài liệu (spec, kế hoạch, STATUS) nằm trong repo `cinema-be` ở `cinem
 
 ## Chạy thật trên GCP
 
-**Bước 1–3 xong 27/12–31/12. Làm tiếp từ bước 4, bắt đầu ở E4.**
+**Bước 1–3 xong 27/12–31/12. Làm tiếp từ bước 4, thí nghiệm bắt đầu ở E4.** Trước E4, khôi phục thử một lần từ bản sao lưu (RUNBOOK mục 3).
 
-1. **Xong 30/12.** Người dùng: cài `gcloud`, đăng nhập, chọn project, kiểm hạn mức vCPU; mua tên miền + Cloudflare + R2 theo `cinema-infra/gcp/CLOUDFLARE.md`; điền `secrets/gcp.env`.
+1. **Xong 30/12.** Người dùng: cài `gcloud`, đăng nhập, chọn project, kiểm hạn mức vCPU; tên miền + Cloudflare theo `cinema-infra/gcp/CLOUDFLARE.md`; điền `secrets/gcp.env`.
 2. **Xong 30/12.** `cinema-infra/gcp/up.sh` → kiểm theo RUNBOOK mục 1. Máy ở hai khu b và c, không phải ba khu.
 3. **Xong 31/12.** Runner GCP (`gcp/runner-install.sh`) → Actions → deploy → Run workflow (env `gcp`, tick 4 service).
    Gồm luôn các bước kiểm của Task 8 kế hoạch 4 (chuyển sang đây ngày 15/12):

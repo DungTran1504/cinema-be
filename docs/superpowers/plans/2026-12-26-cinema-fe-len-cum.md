@@ -11,7 +11,7 @@
 
 **Tech Stack:** nginx 1.30 (`nginxinc/nginx-unprivileged`), Helm 4.3.3, Traefik 3.7 của k3s 1.37.3, GitHub Actions, GHCR, k3d, GCP, Cloudflare Tunnel và Access. Không thêm gói npm hay Maven.
 
-**Spec:** `2026-12-17-cinema-fe-design.md` §2, §5.9; `2026-12-06-cinema-booking-design.md` §5, §6, §7.1, §12, §13, §17, §19. Dùng lại script của `plans/2026-12-07-cinema-cicd-gitops-k3d.md`, `plans/2026-12-08-cinema-gcp-cluster.md` và phần "Khi bắt đầu chạy thật" ở `cinema-plan5-STATUS.md`.
+**Spec:** `2026-12-17-cinema-fe-design.md` §2, §5.9; `2026-12-06-cinema-booking-design.md` §5, §6, §7.1, §12, §13, §17, §19. Dùng lại script của `plans/2026-12-07-cinema-cicd-gitops-k3d.md`, `plans/2026-12-08-cinema-gcp-cluster.md` và phần "Chạy thật trên GCP" ở `cinema-plan5-STATUS.md`.
 
 **Phạm vi:** 11 task. Task 1–6 viết code, Task 7 diễn tập trên k3d, Task 8–11 lên cụm thật. Thí nghiệm E3–E10 trên GCP vẫn thuộc kế hoạch 5, chạy sau Task 10.
 
@@ -398,7 +398,7 @@ A7 phải xong **trước lần khởi động đầu tiên** của `core-api`: 
 
 ### Task 9: Dựng cụm GCP và triển khai backend
 
-**Interfaces:** Consumes: `gcp/up.sh`, `gcp/RUNBOOK.md` mục 1, `cinema-plan5-STATUS.md` phần "Khi bắt đầu chạy thật".
+**Interfaces:** Consumes: `gcp/up.sh`, `gcp/RUNBOOK.md` mục 1, `cinema-plan5-STATUS.md` phần "Chạy thật trên GCP".
 
 - [ ] **Step 1: Dựng.** `cinema-infra` ở máy đúng `origin/main` (có bảng Grafana của cinema-infra#4), rồi `YES=1 gcp/up.sh` chạy nền, ghi log. `up.sh` tự chạy `verify-gcp-cluster.sh`, `verify-postgres.sh`, `verify-redis.sh quick` ⇒ cả ba `PASS`, rồi chờ sao lưu chạy (`ContinuousArchiving`). Hỏng ở bước nào thì sửa rồi chạy lại từ đầu script; `destroy.sh` phải hỏi người dùng.
 - [ ] **Step 2: Hai runner.** `gcp/runner-install.sh DungTran1504/cinema-be`, rồi `DungTran1504/cinema-fe`; người dùng dán token. `gh api repos/DungTran1504/<repo>/actions/runners -q '.runners[].status'` ⇒ `online` ở cả hai repo. Chạy lại lệnh lần hai với token trống ⇒ không hỏng gì.
