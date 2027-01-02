@@ -9,8 +9,9 @@ Kế hoạch: `plans/2026-12-26-cinema-fe-len-cum.md`. Bốn câu đã chốt th
 | 6 cinema-infra | cinema-infra#6, merge 27/12 |
 | 7 diễn tập k3d | **đạt 27/12**; lỗi tìm ra sửa ở cinema-fe#18, merge 27/12 (main `81c49a6`) |
 | 8 kiểm trước khi dựng | **đạt 30/12** |
-| 9 dựng cụm, backend | **đạt 31/12**. Cụm đang **tắt** |
-| 10–11 giao diện, bàn giao | chưa bắt đầu |
+| 9 dựng cụm, backend | **đạt 31/12** |
+| 10 ba trang giao diện, vòng demo | **đạt 02/01**, còn người dùng thử trên điện thoại. Cụm đang **bật**, chỉ tắt khi người dùng bảo |
+| 11 bàn giao | chưa bắt đầu |
 
 **Tín dụng GCP hết 10/02/2027; xóa tài nguyên trước 08/02.**
 
@@ -58,8 +59,30 @@ Người dùng cho dựng sớm hơn 05/01 với điều kiện: **dựng xong t
   - Gọi `pay.<miền>/admin` liên tục 298 lượt suốt ba lần thử: lượt nào cũng có trả lời (401, vì chưa đăng nhập).
 - **Step 5 đạt:** tên bất kỳ trả JSON của `core-api` (403 `TENANT_NOT_FOUND`) ⇒ tunnel nhận `*`, không phải khai từng tên.
 - **Số đo:** nhật ký bốn dịch vụ 0 `ERROR`, 0 `WARN`. Postgres cao nhất 312/512 MB, kể cả lúc chụp bản đầy đủ. Mỗi nút dùng khoảng 3/8 GB. HPA đưa `booking-service` từ 3 lên 6 bản lúc chạy smoke rồi hạ dần.
-- **Tắt lúc 14:08 ngày 31/12**, bật tổng cộng 42 phút. Lần bật sau là lần đầu backend khởi động nguội cùng Postgres và Redis ⇒ chạy bốn script kiểm, thêm `deploy/smoke-cluster.sh gcp`.
+- **Tắt lúc 14:08 ngày 31/12**, bật tổng cộng 42 phút. Lần bật sau (02/01) là lần đầu backend khởi động nguội cùng Postgres và Redis: đạt, xem Task 10.
 - **Bật lại có thể bị Google báo hết máy** (giống lỗi khu a). Dữ liệu vẫn còn, chờ rồi thử lại; cần demo thì bật từ hôm trước.
+
+## Task 10 — ba trang giao diện trên cụm thật (02/01)
+
+Người dùng dặn giữa chừng: **chưa tắt cụm, chỉ tắt khi họ bảo.** Cụm bật từ 11:33.
+
+- **Khởi động nguội cả cụm (đạt):** bốn máy chạy lúc 11:33:12, 40/40 pod sẵn sàng lúc 11:36:52, không sửa tay. Bốn script kiểm và `smoke-cluster.sh gcp` `PASS`; CoreDNS giữ mỗi nút một bản (cinema-infra#11 chạy đúng khi tắt bật cả cụm).
+- **Step 1 đạt:** ba lượt deploy `cinema-fe` xanh, mỗi app hai pod ở hai nút.
+- **Step 2 đạt:** `seed-cluster.sh gcp` tạo hai rạp, 322 suất; `smoke-web.sh` với `ACCESS=0`: 20 OK, 0 SAI; `pay.<miền>/admin/chaos` không có mật khẩu trả 401.
+- **Step 3 đạt:** file JS lần đầu `MISS`, sau đó `HIT`, `immutable`; `/` và `/index.html` không lưu đệm; file JS không tồn tại trả 404 và không lưu đệm; `http` chuyển sang `https`. Cloudflare không chèn gì: HTML ba app giống hệt trong image.
+- **Step 4 đạt:**
+  - Khách: mua vé, trả tiền hỏng rồi trả lại, lưu ảnh vé, tra cứu ở máy khác. Ghế đổi màu ở máy kia sau 96–134 ms; bốn lần hai máy bấm cùng lúc, mỗi ghế đúng một người được. Để yên 125 giây vẫn cập nhật.
+  - Rạp: bán tại quầy, thối tiền, in vé; soát vé nhập tay: sai suất, hợp lệ, đã dùng.
+  - Nền tảng: khóa Hải Đăng thì trang khách báo tạm ngưng, giữ ghế qua API trả 409, Mây Xanh vẫn bán; mở khóa bán lại ngay. Không tạo rạp thử mới, vì `smoke-cluster.sh` đã tạo qua API và màn hình đã xem ở Task 7.
+  - 0 vi phạm CSP, 0 `pageerror`, 0 lỗi 5xx.
+- **Step 5 đạt:** Grafana đủ năm bảng, mọi mục tiêu đo `up`, không cảnh báo, `booking_stuck_refunds` bằng 0. Mỗi nút dùng 42–44% RAM, pod giao diện 2 Mi. Kiểm qua API, chưa xem bằng mắt.
+- **Step 6 đạt:** `booking-web` về bản cũ rồi lên lại, mỗi lần khoảng 40 giây; khách mở trang liên tục 252 lượt, lượt nào cũng đủ file.
+- **Step 7 (người dùng thử):** tự đăng nhập trang quản trị và trang nền tảng, tạo tài khoản soát vé. Vé họ tự mua (E4, G6) đã soát lúc 12:25. Trên điện thoại báo không lưu được ảnh vé, đã sửa và đưa lên lúc 13:29 (bảng dưới). Còn chờ họ thử lại nút Lưu vé.
+
+| Lỗi tìm ra | Xử lý |
+|---|---|
+| Trang "Không tìm thấy rạp" còn chữ giữ chỗ `«tên-miền»` | cinema-fe#21, đã lên cụm |
+| Nút Lưu vé không lưu được trên điện thoại: chỉ có cách tải file, iPhone không đưa vào Ảnh, trang mở trong Zalo bấm không ra gì | cinema-fe#22, đã lên cụm (`c2333db09d77`). Chrome giả bảy loại máy trên trang thật: 35/35. Chưa thử iPhone, Zalo, Telegram thật |
 
 ## Task 7 — diễn tập trên k3d
 
